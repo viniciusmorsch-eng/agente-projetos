@@ -40,4 +40,4 @@ jobs:
           version: latest
       - name: Deploy da Edge Function
         if: steps.cfg.outputs.ok == 'true'
-        run: supabase functions deploy whatsapp --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy whatsapp --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
