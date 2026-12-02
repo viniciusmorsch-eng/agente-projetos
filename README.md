@@ -46,7 +46,11 @@ A HUD já funciona sem nada configurado, em **modo demonstração** (dados de ex
 2. Vá em **SQL Editor → New query**, cole todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique **Run**.
 3. Vá em **Authentication → Users → Add user → Create new user** e crie seu login (e-mail + senha) para a HUD.
 4. Em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up** (assim ninguém mais cria conta).
-5. Em **Project Settings → API**, anote: **Project URL**, **anon public key** e o **Project ref** (o código no meio da URL).
+5. Anote três dados (o painel do Supabase muda de lugar com frequência; qualquer um destes caminhos serve):
+   - **Project ref:** o código na barra de endereço do navegador, `supabase.com/dashboard/project/`**`abcdefghijklmnop`** (também em **Project Settings → General → Project ID**).
+   - **Project URL:** `https://` + o Project ref + `.supabase.co` (também aparece no botão **Connect**, no topo do projeto, ou em **Project Settings → Data API**).
+   - **Chave pública:** **Project Settings → API Keys** → copie a **Publishable key** (`sb_publishable_...`), ou, na aba **Legacy API Keys**, a **anon public**. Qualquer uma das duas funciona.
+   - ⚠️ Nunca use a **Secret key** / **service_role** na HUD: ela ignora a segurança do banco.
 
 ### 2. Ligar a HUD ao banco
 
@@ -55,11 +59,11 @@ Edite [`docs/config.js`](docs/config.js) (pode ser direto no GitHub, no ícone d
 ```js
 window.HUD_CONFIG = {
   SUPABASE_URL: "https://SEU-PROJETO.supabase.co",
-  SUPABASE_ANON_KEY: "eyJhbGciOi...",   // a chave "anon public"
+  SUPABASE_ANON_KEY: "sb_publishable_...",   // Publishable key (ou a "anon public", que começa com eyJ...)
 };
 ```
 
-A chave *anon* é feita para ficar pública: sem login, o banco não entrega nada (RLS).
+Essa chave é feita para ficar pública: sem login, o banco não entrega nada (RLS).
 
 ### 3. Chave do Claude
 
