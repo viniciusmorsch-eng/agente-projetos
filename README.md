@@ -142,6 +142,20 @@ Fale naturalmente. Alguns exemplos:
 - **Tempo real:** o que o agente grava pelo WhatsApp aparece na HUD sozinho (indicador "● ao vivo").
 - Os dados também podem ser editados direto no Supabase em **Table Editor**.
 
+## Portal e teste local
+
+- **Portal:** `docs/portal/` é a página de entrada que leva ao Elettra App (`app.elettraapp.com`) ou ao Elettra Projetos. No ar em https://viniciusmorsch-eng.github.io/agente-projetos/portal/.
+- **Servidor local** (para testar layout e funções antes de publicar): dê dois cliques em `local\iniciar.cmd`, ou rode no PowerShell, na pasta do projeto:
+
+  ```powershell
+  .\local\servidor.ps1
+  ```
+
+  Abre `http://localhost:8080/portal/` e serve a pasta `docs/` sem cache: salve o arquivo e aperte F5 para ver a mudança.
+- **Modo demonstração (padrão):** a HUD local usa dados de exemplo guardados só no navegador, sem login e sem tocar no banco. Para apagar os dados de exemplo e voltar ao início, rode no console do navegador (F12) `localStorage.removeItem("hud_demo_v3")` e recarregue a página.
+- **Banco real:** use `local\iniciar-real.cmd` (ou `.\local\servidor.ps1 -Real`). Pede login, e o que for criado ou apagado vale de verdade.
+- Se a porta 8080 estiver ocupada, o servidor usa a próxima livre e mostra o endereço na janela. Para parar, use Ctrl+C.
+
 ## Custos
 
 - Supabase, GitHub Pages: plano grátis atende uso pessoal.
