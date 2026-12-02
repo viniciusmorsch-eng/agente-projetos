@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Elettra · Portal</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#071B26" />
+  <link rel="icon" href="../marca/elettra-icone-app.svg" type="image/svg+xml" />
+  <link rel="icon" href="../marca/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="../marca/elettra-icone-app-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #00D49A; --brand-ink: #04241A; --brand-soft: #9DEBD5;
+      --chrome: #071B26; --painel: #0D2633; --painel2: #0F2B38;
+      --linha: #1A3542; --linha2: #25414E;
+      --texto: #E8F0F2; --suave: #8FA8B2; --fraco: #6A838D;
+      --f-h: "Manrope", "Inter", system-ui, sans-serif;
+      --f-b: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font: 15px/1.5 var(--f-b);
+      color: var(--texto);
+      background:
+        radial-gradient(90% 55% at 100% 100%, rgba(0, 212, 154, .13), transparent 60%),
+        radial-gradient(60% 40% at 0% 0%, rgba(0, 212, 154, .06), transparent 60%),
+        var(--chrome);
+      background-attachment: fixed;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .topo { padding: 28px clamp(20px, 5vw, 56px) 0; }
+    .topo img { display: block; height: 38px; width: auto; }
+
+    main {
+      flex: 1; width: 100%; max-width: 980px; margin: 0 auto;
+      padding: clamp(36px, 8vh, 88px) clamp(20px, 5vw, 40px) 48px;
+    }
+    .chamada { font: 700 12px/1 var(--f-h); letter-spacing: .14em; text-transform: uppercase; color: var(--brand); margin: 0 0 14px; }
+    h1 { font: 800 clamp(28px, 4.6vw, 44px)/1.1 var(--f-h); letter-spacing: -.025em; margin: 0 0 12px; }
+    .sub { color: var(--suave); margin: 0 0 clamp(28px, 5vh, 44px); max-width: 560px; }
+
+    .apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .app {
+      position: relative; display: flex; flex-direction: column; gap: 18px;
+      padding: 28px; border-radius: 16px;
+      background: linear-gradient(180deg, var(--painel2), var(--painel));
+      border: 1px solid var(--linha);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+    .app:hover { transform: translateY(-3px); border-color: rgba(0, 212, 154, .55); box-shadow: 0 14px 36px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 212, 154, .15); }
+    .app:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+    .icone {
+      width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center;
+      background: rgba(0, 212, 154, .08); border: 1px solid rgba(0, 212, 154, .22);
+    }
+    .icone img, .icone svg { width: 34px; height: auto; }
+    .app h2 { font: 800 22px/1.2 var(--f-h); letter-spacing: -.02em; margin: 0 0 6px; }
+    .app p { margin: 0; color: var(--suave); }
+    .rodape-app { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 6px; }
+    .dominio { font: 500 12.5px/1 ui-monospace, Menlo, Consolas, monospace; color: var(--fraco); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .abrir {
+      flex: none; display: inline-flex; align-items: center; gap: 8px;
+      font: 700 14px/1 var(--f-h); padding: 11px 16px; border-radius: 12px;
+      background: var(--brand); color: var(--brand-ink);
+      box-shadow: 0 6px 18px rgba(0, 212, 154, .22);
+      transition: background .18s ease;
+    }
+    .app:hover .abrir { background: #00B583; }
+    .abrir svg { transition: transform .18s ease; }
+    .app:hover .abrir svg { transform: translateX(3px); }
+
+    footer { padding: 20px clamp(20px, 5vw, 56px) 28px; color: var(--fraco); font-size: 12.5px; }
+    footer b { color: var(--suave); font-weight: 600; }
+    footer em { font-style: normal; color: var(--brand); }
+
+    @media (max-width: 680px) {
+      .apps { grid-template-columns: 1fr; gap: 14px; }
+      .app { padding: 22px; }
+      .topo img { height: 32px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .app, .abrir svg { transition: none; } .app:hover { transform: none; } }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <img src="../marca/elettra-logo.svg" alt="Elettra — Engenharia &amp; Software" width="174" height="38" />
+  </header>
+
+  <main>
+    <p class="chamada">Portal Elettra</p>
+    <h1>Onde você quer trabalhar hoje?</h1>
+    <p class="sub">Escolha o aplicativo. Cada um tem o próprio login.</p>
+
+    <nav class="apps" aria-label="Aplicativos Elettra">
+      <a class="app" href="https://app.elettraapp.com/">
+        <span class="icone"><img src="../marca/elettra-simbolo.svg" alt="" /></span>
+        <div>
+          <h2>Elettra App</h2>
+          <p>A plataforma Elettra para planejar e dimensionar.</p>
+        </div>
+        <div class="rodape-app">
+          <span class="dominio">app.elettraapp.com</span>
+          <span class="abrir">Abrir <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+      </a>
+
+      <a class="app" href="../">
+        <span class="icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#00D49A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M8 2.5v3M16 2.5v3M3 9.5h18"/><path d="m8.5 15 2.2 2.2L15.5 13"/>
+          </svg>
+        </span>
+        <div>
+          <h2>Elettra Projetos</h2>
+          <p>Projetos, tarefas e lembretes, integrados ao agente do WhatsApp.</p>
+        </div>
+        <div class="rodape-app">
+          <span class="dominio">Painel de projetos</span>
+          <span class="abrir">Abrir <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+      </a>
+    </nav>
+  </main>
+
+  <footer><b>Elettra</b> · Planeje. Dimensione. <em>Conecte.</em></footer>
+</body>
+</html>
