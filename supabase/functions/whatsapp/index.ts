@@ -36,6 +36,12 @@ const normTel = (n: string) => {
   const d = n.replace(/\D/g, "");
   return d.length === 13 && d.startsWith("55") && d[4] === "9" ? d.slice(0, 4) + d.slice(5) : d;
 };
+// Para enviar, recoloca o 9 em celulares brasileiros (55 DDD XXXX-XXXX → 55 DDD 9XXXX-XXXX).
+// Sem isso o número de teste da Meta recusa com o erro 131030 ("not in allowed list").
+const telEnvio = (n: string) => {
+  const d = n.replace(/\D/g, "");
+  return d.length === 12 && d.startsWith("55") && /[6-9]/.test(d[4]) ? d.slice(0, 4) + "9" + d.slice(4) : d;
+};
 const allowed = env("ALLOWED_NUMBERS").split(",").map(normTel).filter(Boolean);
 
 // ---------------------------------------------------------------------
@@ -349,7 +355,7 @@ async function enviarWhatsApp(para: string, texto: string) {
       method: "POST",
       headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        messaging_product: "whatsapp", to: para, type: "text",
+        messaging_product: "whatsapp", to: telEnvio(para), type: "text",
         text: { body: texto.slice(i, i + 4000), preview_url: false },
       }),
     });
