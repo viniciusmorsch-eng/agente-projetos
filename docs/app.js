@@ -182,15 +182,30 @@
   const app = $("#app");
 
   function telaLogin(msg = "") {
+    document.body.classList.add("tela-login");
     app.innerHTML = `
-      <form class="login" id="form-login">
-        <h1>Entrar na HUD</h1>
-        <p>Use o e-mail e senha cadastrados no Supabase.</p>
-        <label class="campo"><span>E-mail</span><input type="email" name="email" required autocomplete="username" /></label>
-        <label class="campo"><span>Senha</span><input type="password" name="senha" required autocomplete="current-password" /></label>
-        <div class="erro" id="erro-login">${esc(msg)}</div>
-        <button class="btn primario" type="submit">Entrar</button>
-      </form>`;
+      <div class="entrada">
+        <section class="entrada-marca">
+          <img src="marca/elettra-logo.svg" alt="Elettra — Engenharia & Software" />
+          <div class="entrada-texto">
+            <div class="assinatura">Planeje. Dimensione. <b>Conecte.</b></div>
+            <h2>Gestão dos seus projetos, do WhatsApp ao <em>painel</em>.</h2>
+          </div>
+          <div class="entrada-rodape">© ${new Date().getFullYear()} Elettra</div>
+        </section>
+        <section class="entrada-form">
+          <form class="login" id="form-login">
+            <img class="logo-celular" src="marca/elettra-logo.svg" alt="Elettra" />
+            <h1>Entrar</h1>
+            <p>Use o e-mail e a senha cadastrados no Supabase.</p>
+            <label class="campo"><span>E-mail</span><input type="email" name="email" required autocomplete="username" /></label>
+            <label class="campo"><span>Senha</span><input type="password" name="senha" required autocomplete="current-password" /></label>
+            <div class="erro" id="erro-login">${esc(msg)}</div>
+            <button class="btn primario" type="submit">Entrar</button>
+          </form>
+          <div class="rodape">Elettra · Engenharia &amp; Software</div>
+        </section>
+      </div>`;
     $("#form-login").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
@@ -495,6 +510,7 @@
   // ------------------------------------------------------------------
   let rotaAtual = "";
   function rotear() {
+    document.body.classList.remove("tela-login");
     const m = location.hash.match(/^#\/p\/(.+)$/);
     const rota = m ? `p:${m[1]}` : "hub";
     if (rota !== rotaAtual) { estado.filtroTipo = "todos"; estado.buscaReg = ""; rotaAtual = rota; window.scrollTo(0, 0); }
