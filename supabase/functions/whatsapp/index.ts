@@ -141,6 +141,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         data_prevista: { ...data, description: "Prazo ou previsão de entrega, AAAA-MM-DD" },
         status: { type: "string", enum: STATUS_REG },
         etiqueta,
+        observacao: { type: "string", description: "Observação livre (anotações, combinados)" },
         dados: { type: "object", description: "Campos extras livres (quantidade, NF, pagamento, contato...)" },
       },
       required: ["projeto", "tipo", "titulo"],
@@ -187,6 +188,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         data_prevista: data,
         status: { type: "string", enum: STATUS_REG },
         etiqueta,
+        observacao: { type: "string", description: "Observação livre (anotações, combinados)" },
         dados: { type: "object" },
       },
       required: ["id"],
@@ -208,7 +210,7 @@ const pick = (a: Args, keys: string[]) =>
   Object.fromEntries(keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== "").map((k) => [k, a[k]]));
 
 const CAMPOS_PROJ = ["nome", "cliente", "descricao", "status", "data_inicio", "data_previsao", "orcamento"];
-const CAMPOS_REG = ["tipo", "titulo", "descricao", "valor", "fornecedor", "data_evento", "data_prevista", "status", "etiqueta", "dados"];
+const CAMPOS_REG = ["tipo", "titulo", "descricao", "valor", "fornecedor", "data_evento", "data_prevista", "status", "etiqueta", "observacao", "dados"];
 // "nenhuma" remove a etiqueta
 const camposReg = (a: Args) => {
   const c: Args = pick(a, CAMPOS_REG);
@@ -270,7 +272,7 @@ async function executar(nome: string, a: Args): Promise<unknown> {
       if (a.prazo_ate) q = q.lte("data_prevista", a.prazo_ate as string);
       if (a.texto) {
         const t = String(a.texto).replace(/[,()]/g, " ");
-        q = q.or(`titulo.ilike.%${t}%,descricao.ilike.%${t}%,fornecedor.ilike.%${t}%`);
+        q = q.or(`titulo.ilike.%${t}%,descricao.ilike.%${t}%,observacao.ilike.%${t}%,fornecedor.ilike.%${t}%`);
       }
       return ok(await q);
     }

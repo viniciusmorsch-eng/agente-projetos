@@ -41,6 +41,7 @@ create table if not exists public.registros (
   status        text not null default 'pendente'
                 check (status in ('pendente','em_andamento','concluido','atrasado','cancelado')),
   etiqueta      text check (etiqueta in ('urgente','importante','aguardando')),  -- prioridade (vazio = normal)
+  observacao    text,                                                             -- anotação livre
   dados        jsonb not null default '{}'::jsonb,  -- campos extras livres (qtd, NF, contato...)
   origem        text not null default 'hud' check (origem in ('whatsapp','hud')),
   created_at    timestamptz not null default now(),
@@ -49,6 +50,7 @@ create table if not exists public.registros (
 
 -- Atualiza bancos criados antes dos lembretes e etiquetas (dez/2026)
 alter table public.registros add column if not exists etiqueta text;
+alter table public.registros add column if not exists observacao text;
 alter table public.registros drop constraint if exists registros_tipo_check;
 alter table public.registros add constraint registros_tipo_check
   check (tipo in ('compra','servico','despesa','entrega','tarefa','lembrete','marco',

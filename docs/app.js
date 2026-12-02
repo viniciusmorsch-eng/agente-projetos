@@ -82,7 +82,7 @@
   const sb = DEMO ? null : window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
 
   const demo = {
-    chave: "hud_demo_v2",
+    chave: "hud_demo_v3",
     ler() {
       const raw = localStorage.getItem(this.chave);
       if (raw) return JSON.parse(raw);
@@ -110,7 +110,7 @@
         r(p1, { tipo: "servico", titulo: "Base civil e eletrocalhas", valor: 96000, fornecedor: "Construtora Delta", data_evento: d(-12), data_prevista: d(4), status: "em_andamento" }),
         r(p1, { tipo: "tarefa", titulo: "Aprovar projeto executivo na concessionária", data_evento: d(-30), status: "concluido" }),
         r(p1, { tipo: "tarefa", titulo: "Emitir ART de execução", data_evento: d(-8), data_prevista: d(2), status: "pendente", etiqueta: "urgente" }),
-        r(p1, { tipo: "lembrete", titulo: "Cobrar NF do cabeamento da Prysmian", data_evento: d(-1), data_prevista: d(1), status: "pendente", etiqueta: "aguardando", origem: "hud" }),
+        r(p1, { tipo: "lembrete", titulo: "Cobrar NF do cabeamento da Prysmian", data_evento: d(-1), data_prevista: d(1), status: "pendente", etiqueta: "aguardando", observacao: "Comercial prometeu enviar até sexta.", origem: "hud" }),
         r(p1, { tipo: "lembrete", titulo: "Confirmar janela de desligamento com o cliente", data_evento: d(0), data_prevista: d(6), status: "pendente", etiqueta: "importante", origem: "hud" }),
         r(p1, { tipo: "tarefa", titulo: "Comissionamento e testes", data_evento: d(-1), data_prevista: d(48), status: "pendente" }),
         r(p1, { tipo: "reuniao", titulo: "Kick-off com cliente", descricao: "Definido cronograma macro e responsáveis.", data_evento: d(-38), status: "concluido", origem: "hud" }),
@@ -354,6 +354,7 @@
         <div class="pend-corpo">
           <div class="pend-titulo"><span>${esc(r.titulo)}</span>${etq(r.etiqueta)}</div>
           <div class="pend-meta">${meta}</div>
+          ${r.observacao ? `<div class="pend-obs" title="${esc(r.observacao)}"><b>Obs.:</b> ${esc(r.observacao)}</div>` : ""}
         </div>
         <span class="pend-data ${atras ? "atrasada" : ""}">${r.data_prevista
           ? `${fmtDataCurta(r.data_prevista)}<small>${atras ? "atrasado" : emDias(r.data_prevista)}</small>` : ""}</span>
@@ -433,7 +434,7 @@
     const termo = estado.buscaReg.toLowerCase();
     const regs = s.regs.filter((r) => {
       if (estado.filtroTipo === "abertos" ? !ABERTOS.includes(r.status) : estado.filtroTipo !== "todos" && r.tipo !== estado.filtroTipo) return false;
-      return !termo || `${r.titulo} ${r.descricao || ""} ${r.fornecedor || ""} ${JSON.stringify(r.dados || {})}`.toLowerCase().includes(termo);
+      return !termo || `${r.titulo} ${r.descricao || ""} ${r.observacao || ""} ${r.fornecedor || ""} ${JSON.stringify(r.dados || {})}`.toLowerCase().includes(termo);
     }).sort((a, b) => (b.data_evento || "").localeCompare(a.data_evento || "") || (b.created_at || "").localeCompare(a.created_at || ""));
 
     const custoPorTipo = TIPOS_CUSTO.map((t) => [t, s.regs.filter((r) => r.tipo === t && r.status !== "cancelado").reduce((a, r) => a + Number(r.valor || 0), 0)]);
@@ -525,6 +526,7 @@
         <div class="reg-titulo">${esc(r.titulo)} ${etq(r.etiqueta)}</div>
         ${r.fornecedor ? `<div class="reg-desc">Fornecedor: ${esc(r.fornecedor)}</div>` : ""}
         ${r.descricao ? `<div class="reg-desc">${esc(r.descricao)}</div>` : ""}
+        ${r.observacao ? `<div class="reg-obs"><b>Obs.:</b> ${esc(r.observacao)}</div>` : ""}
         ${extras ? `<div class="extras">${extras}</div>` : ""}
         <div class="origem">via ${r.origem === "whatsapp" ? "WhatsApp" : "HUD"}</div>
       </td>
@@ -604,6 +606,7 @@
       ${campo("Data do lançamento", inp("data_evento", r.data_evento || hojeISO(), "date"), false, "so-lancamento")}
       <span class="so-lancamento"></span>
       ${campo("Descrição", txt("descricao", r.descricao), true)}
+      ${campo("Observação", `<textarea name="observacao" placeholder="Anotações, combinados, pendências…">${esc(r.observacao ?? "")}</textarea>`, true)}
       ${campo("Campos extras (um por linha, “chave: valor”)", `<textarea name="dados" placeholder="quantidade: 2.000 m\nNF: 12345">${esc(dadosTxt)}</textarea>`, true, "so-lancamento")}`,
       async (f) => {
         const dados = {};
@@ -611,6 +614,7 @@
           const i = l.indexOf(":"); if (i > 0) dados[l.slice(0, i).trim()] = l.slice(i + 1).trim();
         });
         const etiqueta = vazioNulo(f.get("etiqueta"));
+        const observacao = vazioNulo(f.get("observacao"));
         estado.ultimoProjeto = f.get("projeto_id");
         const tipoSalvo = f.get("tipo");
         return tentar(() => api.salvar("registros", {
@@ -621,6 +625,7 @@
           descricao: vazioNulo(f.get("descricao")), dados,
           // só envia a etiqueta quando usada (funciona mesmo antes de rodar a atualização do banco)
           ...(etiqueta || r.etiqueta ? { etiqueta } : {}),
+          ...(observacao || r.observacao ? { observacao } : {}),
         }), r.id ? "Alterações salvas" : `Adicionado: ${f.get("titulo").trim()}`);
       });
     const corpo = $("#modal-corpo");
