@@ -351,6 +351,7 @@ async function enviarWhatsApp(para: string, texto: string) {
       }),
     });
     if (!r.ok) console.error("Erro ao enviar WhatsApp:", r.status, await r.text());
+    else console.log("WhatsApp aceitou a resposta para", para);
   }
 }
 
@@ -367,9 +368,14 @@ async function assinaturaValida(req: Request, corpo: string) {
 async function processar(msg: { id: string; from: string; type: string; text?: { body: string } }) {
   // ignora mensagens repetidas (a Meta reenvia se demorar)
   const dup = await db.from("wa_processadas").insert({ wamid: msg.id });
-  if (dup.error) return;
+  if (dup.error) {
+    if (dup.error.code === "23505") console.log("Mensagem repetida ignorada:", msg.id);
+    else console.error("Erro ao gravar no banco (wa_processadas):", dup.error.message);
+    return;
+  }
 
   const tel = msg.from;
+  console.log(`Mensagem recebida de ${tel} (tipo ${msg.type})`);
   if (allowed.length && !allowed.includes(normTel(tel))) {
     console.warn("Número não autorizado:", tel);
     return;
@@ -383,6 +389,7 @@ async function processar(msg: { id: string; from: string; type: string; text?: {
   let resposta: string;
   try {
     resposta = await responder(tel, texto);
+    console.log("Claude respondeu", resposta.length, "caracteres");
   } catch (e) {
     console.error(e);
     resposta = "⚠️ Tive um erro ao processar. Tente de novo em instantes.";
@@ -414,9 +421,14 @@ Deno.serve(async (req) => {
   let payload: any;
   try { payload = JSON.parse(corpo); } catch { return new Response("json inválido", { status: 400 }); }
 
-  const msgs = (payload?.entry ?? []).flatMap((e: any) =>
-    (e?.changes ?? []).flatMap((c: any) => c?.value?.messages ?? [])
-  );
+  const valores = (payload?.entry ?? []).flatMap((e: any) => (e?.changes ?? []).map((c: any) => c?.value ?? {}));
+  const msgs = valores.flatMap((v: any) => v.messages ?? []);
+
+  // A Meta avisa por aqui quando uma resposta enviada não pôde ser entregue
+  for (const s of valores.flatMap((v: any) => v.statuses ?? [])) {
+    if (s.status === "failed") console.error("WhatsApp não entregou a resposta:", JSON.stringify(s.errors ?? s));
+  }
+  if (!msgs.length) console.log("Aviso da Meta sem mensagem nova (status de entrega)");
 
   // responde 200 na hora e processa em segundo plano
   const tarefa = Promise.all(msgs.map(processar)).catch(console.error);
