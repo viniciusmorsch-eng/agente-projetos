@@ -21,7 +21,8 @@ const MODEL = "claude-opus-5-5";
 const GRAPH = "https://graph.facebook.com/v21.0";
 const HISTORICO = 12; // mensagens anteriores enviadas como contexto
 
-const env = (k: string) => Deno.env.get(k) ?? "";
+// remove espaços e aspas coladas por engano nos segredos
+const env = (k: string) => (Deno.env.get(k) ?? "").trim().replace(/^["']|["']$/g, "");
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
 });
