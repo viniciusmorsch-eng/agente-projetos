@@ -26,7 +26,13 @@ const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
 });
 const claude = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
-const allowed = env("ALLOWED_NUMBERS").split(",").map((n) => n.replace(/\D/g, "")).filter(Boolean);
+// Celulares brasileiros às vezes chegam da Meta sem o 9 extra (55 DDD 9XXXX-XXXX → 55 DDD XXXX-XXXX).
+// Normaliza para comparar com e sem o 9.
+const normTel = (n: string) => {
+  const d = n.replace(/\D/g, "");
+  return d.length === 13 && d.startsWith("55") && d[4] === "9" ? d.slice(0, 4) + d.slice(5) : d;
+};
+const allowed = env("ALLOWED_NUMBERS").split(",").map(normTel).filter(Boolean);
 
 // ---------------------------------------------------------------------
 // Prompt do agente (estável → fica em cache)
@@ -363,7 +369,7 @@ async function processar(msg: { id: string; from: string; type: string; text?: {
   if (dup.error) return;
 
   const tel = msg.from;
-  if (allowed.length && !allowed.includes(tel)) {
+  if (allowed.length && !allowed.includes(normTel(tel))) {
     console.warn("Número não autorizado:", tel);
     return;
   }
