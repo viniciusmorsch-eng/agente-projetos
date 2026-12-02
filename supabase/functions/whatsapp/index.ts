@@ -21,8 +21,11 @@ const MODEL = "claude-opus-5-5";
 const GRAPH = "https://graph.facebook.com/v21.0";
 const HISTORICO = 12; // mensagens anteriores enviadas como contexto
 
-// remove espaços e aspas coladas por engano nos segredos
-const env = (k: string) => (Deno.env.get(k) ?? "").trim().replace(/^["']|["']$/g, "");
+// remove espaços, aspas e caracteres invisíveis colados por engano nos segredos
+// (a tela da Meta copia marcas de direção de texto junto com o Phone number ID)
+const env = (k: string) =>
+  (Deno.env.get(k) ?? "").replace(/[​-‏‪-‮⁠-⁩﻿]/g, "")
+    .trim().replace(/^["']|["']$/g, "");
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
 });
@@ -342,7 +345,7 @@ async function responder(telefone: string, texto: string): Promise<string> {
 async function enviarWhatsApp(para: string, texto: string) {
   // WhatsApp aceita até 4096 caracteres por mensagem
   for (let i = 0; i < texto.length; i += 4000) {
-    const r = await fetch(`${GRAPH}/${env("WHATSAPP_PHONE_ID")}/messages`, {
+    const r = await fetch(`${GRAPH}/${env("WHATSAPP_PHONE_ID").replace(/\D/g, "")}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" },
       body: JSON.stringify({
