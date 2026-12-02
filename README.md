@@ -72,7 +72,8 @@ Crie uma chave em <https://console.anthropic.com> → **API Keys** (precisa de c
 ### 4. WhatsApp — WhatsApp Cloud API (oficial da Meta)
 
 1. Em <https://developers.facebook.com/apps> crie um app do tipo **Business** e adicione o produto **WhatsApp**.
-2. Em **WhatsApp → API Setup** você recebe um número de teste e o **Phone number ID**. Adicione o seu celular como destinatário de teste.
+2. Em **WhatsApp → API Setup** (ou **Quickstart / Configuração da API**) você recebe um número de teste e o **Phone number ID**. Ainda nessa tela, no campo **To / Para**, clique em **Manage phone number list / Gerenciar lista de números**, adicione o seu celular e confirme com o código que chega no WhatsApp.
+   - Não use **App Roles → Test Users / Usuários de teste**: isso é outra coisa, vem desabilitado e não é necessário.
    - Para usar um número próprio definitivo, adicione-o nessa mesma tela (o número não pode estar em uso no app WhatsApp comum).
 3. Gere um **token permanente**: Business Settings → **System users** → crie um usuário admin → *Generate token* com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`.
 4. Em **App settings → Basic**, copie o **App secret** (opcional, mas recomendado).
