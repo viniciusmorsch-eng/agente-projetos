@@ -195,7 +195,14 @@
       e.preventDefault();
       const f = new FormData(e.target);
       const { error } = await sb.auth.signInWithPassword({ email: f.get("email"), password: f.get("senha") });
-      if (error) $("#erro-login").textContent = "E-mail ou senha inválidos.";
+      if (error) {
+        $("#erro-login").textContent =
+          error.code === "email_not_confirmed"
+            ? "E-mail ainda não confirmado. No Supabase, crie o usuário com \"Auto Confirm User\" marcado."
+            : error.code === "invalid_credentials"
+              ? "E-mail ou senha inválidos (use o usuário criado em Authentication → Users, não o login do site do Supabase)."
+              : `Não foi possível entrar: ${error.message}`;
+      }
     });
   }
 
