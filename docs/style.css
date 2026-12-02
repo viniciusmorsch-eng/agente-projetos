@@ -118,7 +118,7 @@ label.campo > span { font-weight: 500; }
 }
 .kpi::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cor, var(--acento)); opacity: .9; }
 .kpi .rot { font: 500 11px/1 var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--suave); }
-.kpi .val { font: 600 24px/1.2 var(--mono); margin-top: 8px; font-variant-numeric: tabular-nums; }
+.kpi .val { font: 600 clamp(17px, 1.7vw, 24px)/1.2 var(--mono); margin-top: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi .det { font-size: 12px; color: var(--fraco); margin-top: 2px; }
 
 /* ---------- barra de filtros ---------- */
