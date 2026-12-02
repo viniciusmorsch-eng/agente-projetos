@@ -332,8 +332,11 @@ async function responder(telefone: string, texto: string): Promise<string> {
       if (b.type !== "tool_use") continue;
       try {
         const r = await executar(b.name, (b.input ?? {}) as Args);
+        const qtd = Array.isArray(r) ? `${r.length} itens` : "ok";
+        console.log(`Ferramenta ${b.name} ${JSON.stringify(b.input ?? {})} → ${qtd}`);
         resultados.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(r) });
       } catch (e) {
+        console.error(`Ferramenta ${b.name} falhou:`, e instanceof Error ? e.message : String(e));
         resultados.push({
           type: "tool_result", tool_use_id: b.id, is_error: true,
           content: e instanceof Error ? e.message : String(e),
