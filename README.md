@@ -142,7 +142,8 @@ Fale naturalmente. Alguns exemplos:
 
 - Supabase, GitHub Pages: plano grátis atende uso pessoal.
 - WhatsApp Cloud API: conversas iniciadas por você (respostas do bot dentro de 24 h) não são cobradas.
-- Claude (modelo `claude-opus-5-5`): cobrado por uso na conta da Anthropic — tipicamente alguns centavos por mensagem.
+- Claude (modelo `claude-sonnet-5-5`): cobrado por uso na conta da Anthropic — algo como US$ 0,02 a 0,05 por mensagem. Acompanhe em console.anthropic.com → Usage e defina um teto em Settings → Limits.
+- Para mais capacidade (pelo dobro do preço), troque `MODEL` para `claude-opus-5-5` no começo de `supabase/functions/whatsapp/index.ts`.
 
 ## Ajustes comuns
 

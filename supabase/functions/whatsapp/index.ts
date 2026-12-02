@@ -17,7 +17,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk@^1.15.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-sonnet-5-5"; // metade do preço do Opus; troque para "claude-opus-5-5" se quiser mais capacidade
 const GRAPH = "https://graph.facebook.com/v21.0";
 const HISTORICO = 12; // mensagens anteriores enviadas como contexto
 
@@ -312,8 +312,6 @@ async function responder(telefone: string, texto: string): Promise<string> {
       messages,
       output_config: { effort: "medium" },
       cache_control: { type: "ephemeral" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
     });
 
     if (resp.stop_reason === "refusal") return "Não consegui processar esse pedido. Pode reformular?";
