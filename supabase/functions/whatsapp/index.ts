@@ -14,7 +14,7 @@
 //  SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem automaticamente.
 // =====================================================================
 
-import Anthropic from "npm:@anthropic-ai/sdk";
+import Anthropic from "npm:@anthropic-ai/sdk@^1.15.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "claude-opus-5-5";
@@ -266,10 +266,10 @@ async function executar(nome: string, a: Args): Promise<unknown> {
 // Loop do agente
 // ---------------------------------------------------------------------
 async function responder(telefone: string, texto: string): Promise<string> {
-  const hist = ok(
+  const hist = (ok(
     await db.from("mensagens").select("papel,conteudo").eq("telefone", telefone)
       .order("created_at", { ascending: false }).limit(HISTORICO),
-  ).reverse();
+  ) ?? []).reverse();
 
   // A API exige alternância user/assistant começando por user
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
