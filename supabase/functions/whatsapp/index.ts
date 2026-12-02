@@ -32,8 +32,10 @@ const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
 const claude = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
 // Celulares brasileiros às vezes chegam da Meta sem o 9 extra (55 DDD 9XXXX-XXXX → 55 DDD XXXX-XXXX).
 // Normaliza para comparar com e sem o 9.
+// Número sem DDI (DDD + celular, 10 ou 11 dígitos) é tratado como brasileiro (55).
 const normTel = (n: string) => {
-  const d = n.replace(/\D/g, "");
+  let d = n.replace(/\D/g, "").replace(/^0+/, "");
+  if ((d.length === 10 || d.length === 11) && !d.startsWith("55")) d = "55" + d;
   return d.length === 13 && d.startsWith("55") && d[4] === "9" ? d.slice(0, 4) + d.slice(5) : d;
 };
 // Para enviar, recoloca o 9 em celulares brasileiros (55 DDD XXXX-XXXX → 55 DDD 9XXXX-XXXX).
@@ -42,7 +44,8 @@ const telEnvio = (n: string) => {
   const d = n.replace(/\D/g, "");
   return d.length === 12 && d.startsWith("55") && /[6-9]/.test(d[4]) ? d.slice(0, 4) + "9" + d.slice(4) : d;
 };
-const allowed = env("ALLOWED_NUMBERS").split(",").map(normTel).filter(Boolean);
+// aceita números separados por vírgula, ponto e vírgula ou quebra de linha
+const allowed = env("ALLOWED_NUMBERS").split(/[,;\n]+/).map(normTel).filter(Boolean);
 
 // ---------------------------------------------------------------------
 // Prompt do agente (estável → fica em cache)
@@ -406,7 +409,10 @@ async function processar(msg: { id: string; from: string; type: string; text?: {
   const tel = msg.from;
   console.log(`Mensagem recebida de ${tel} (tipo ${msg.type})`);
   if (allowed.length && !allowed.includes(normTel(tel))) {
-    console.warn("Número não autorizado:", tel);
+    console.warn(
+      "Número não autorizado:", tel,
+      `| ALLOWED_NUMBERS tem ${allowed.length} número(s), terminados em:`, allowed.map((n) => "…" + n.slice(-4)).join(", "),
+    );
     return;
   }
   if (msg.type !== "text" || !msg.text?.body) {
