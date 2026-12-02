@@ -1,0 +1,146 @@
+# Agente de Projetos — WhatsApp + HUD
+
+Você manda mensagens no WhatsApp contando o que aconteceu nos projetos; um agente (Claude) organiza e grava tudo num banco de dados. Quando quiser saber algo, é só perguntar no WhatsApp. A **HUD** (painel web) mostra todos os projetos em cards; clicando num card você vê e edita tudo do projeto.
+
+```
+Você (WhatsApp) ──► WhatsApp Cloud API (Meta) ──► Edge Function "whatsapp" (Supabase)
+                                                     │  Claude decide o que fazer e usa ferramentas:
+                                                     │  registrar · buscar · resumo · atualizar …
+                                                     ▼
+                                          Banco Postgres (Supabase)  ◄── HUD (GitHub Pages)
+                                                                          login + edição + tempo real
+```
+
+**Exemplo**
+
+> **Você:** Projeto BESS Solturi: comprei o cabeamento CC e CA na Prysmian, R$ 48.750, entrega dia 15
+>
+> **Agente:** ✅ Registrado em *BESS Solturi*:
+> • Compra de cabeamento CC e CA — Prysmian
+> • R$ 48.750,00 · entrega prevista 15/12/2026
+
+> **Você:** quanto já gastei no BESS e o que chega essa semana?
+>
+> **Agente:** *BESS Solturi* — custo lançado R$ 1.549.750,00 (84% do orçamento) …
+
+---
+
+## O que tem neste repositório
+
+| Pasta | O que é |
+|---|---|
+| `docs/` | A HUD (site estático, publicado pelo GitHub Pages) |
+| `supabase/schema.sql` | Tabelas, visão de resumo, segurança (RLS) e tempo real |
+| `supabase/functions/whatsapp/index.ts` | O agente: recebe o WhatsApp, conversa com o Claude, grava no banco e responde |
+| `.github/workflows/deploy-agente.yml` | Checa o código e publica o agente no Supabase a cada push |
+
+A HUD já funciona sem nada configurado, em **modo demonstração** (dados de exemplo salvos só no seu navegador).
+
+---
+
+## Passo a passo de configuração (≈ 30 min, tudo pelo navegador)
+
+### 1. Banco de dados — Supabase (grátis)
+
+1. Crie uma conta em <https://supabase.com> e um projeto novo (região *South America (São Paulo)*).
+2. Vá em **SQL Editor → New query**, cole todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique **Run**.
+3. Vá em **Authentication → Users → Add user → Create new user** e crie seu login (e-mail + senha) para a HUD.
+4. Em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up** (assim ninguém mais cria conta).
+5. Em **Project Settings → API**, anote: **Project URL**, **anon public key** e o **Project ref** (o código no meio da URL).
+
+### 2. Ligar a HUD ao banco
+
+Edite [`docs/config.js`](docs/config.js) (pode ser direto no GitHub, no ícone de lápis) e preencha:
+
+```js
+window.HUD_CONFIG = {
+  SUPABASE_URL: "https://SEU-PROJETO.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOi...",   // a chave "anon public"
+};
+```
+
+A chave *anon* é feita para ficar pública: sem login, o banco não entrega nada (RLS).
+
+### 3. Chave do Claude
+
+Crie uma chave em <https://console.anthropic.com> → **API Keys** (precisa de créditos na conta).
+
+### 4. WhatsApp — WhatsApp Cloud API (oficial da Meta)
+
+1. Em <https://developers.facebook.com/apps> crie um app do tipo **Business** e adicione o produto **WhatsApp**.
+2. Em **WhatsApp → API Setup** você recebe um número de teste e o **Phone number ID**. Adicione o seu celular como destinatário de teste.
+   - Para usar um número próprio definitivo, adicione-o nessa mesma tela (o número não pode estar em uso no app WhatsApp comum).
+3. Gere um **token permanente**: Business Settings → **System users** → crie um usuário admin → *Generate token* com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`.
+4. Em **App settings → Basic**, copie o **App secret** (opcional, mas recomendado).
+
+### 5. Segredos do agente (Supabase)
+
+Em **Supabase → Edge Functions → Secrets**, adicione:
+
+| Nome | Valor |
+|---|---|
+| `ANTHROPIC_API_KEY` | chave do passo 3 |
+| `WHATSAPP_TOKEN` | token permanente do passo 4 |
+| `WHATSAPP_PHONE_ID` | Phone number ID |
+| `WHATSAPP_VERIFY_TOKEN` | uma senha qualquer inventada por você (ex: `minha-verificacao-123`) |
+| `ALLOWED_NUMBERS` | seu celular com DDI e DDD, só números (ex: `5551999998888`). Vários: separe por vírgula |
+| `META_APP_SECRET` | App secret (opcional) |
+
+> **Importante:** sem `ALLOWED_NUMBERS`, qualquer pessoa que mandar mensagem para o número do bot consegue ler e alterar seus dados.
+
+### 6. Publicar o agente
+
+**Opção A — automático pelo GitHub (recomendado):**
+1. Crie um token em <https://supabase.com/dashboard/account/tokens>.
+2. No GitHub, vá em **Settings → Secrets and variables → Actions → New repository secret** e crie:
+   `SUPABASE_ACCESS_TOKEN` (o token) e `SUPABASE_PROJECT_REF` (o Project ref).
+3. Em **Actions → Agente WhatsApp → Run workflow**. A cada alteração em `supabase/` ele publica de novo.
+
+**Opção B — manual:** Supabase → **Edge Functions → Deploy a new function → Via editor**, nome `whatsapp`, cole o conteúdo de `supabase/functions/whatsapp/index.ts`, publique e, nos detalhes da função, **desligue "Enforce JWT verification"**.
+
+A URL do agente fica: `https://SEU-PROJETO.supabase.co/functions/v1/whatsapp`
+
+### 7. Conectar o webhook
+
+No app da Meta: **WhatsApp → Configuration → Webhook → Edit**
+- **Callback URL:** a URL do passo 6
+- **Verify token:** o mesmo `WHATSAPP_VERIFY_TOKEN`
+- Clique **Verify and save** e depois, em *Webhook fields*, assine **messages**.
+
+Pronto: mande "oi, quais projetos eu tenho?" para o número do bot.
+
+---
+
+## Como usar no dia a dia
+
+Fale naturalmente. Alguns exemplos:
+
+- `Novo projeto: Usina FV Boa Vista, cliente Agro Boa Vista, orçamento 4,2 milhões, previsão março`
+- `BESS Solturi: paguei 96 mil pra Construtora Delta pela base civil, termina sexta`
+- `Tarefa no BESS: emitir ART até dia 5`
+- `O cabeamento do BESS chegou hoje` → o agente marca a entrega como concluída
+- `O que está atrasado?` · `Resumo do BESS Solturi` · `Quanto gastei com a Prysmian?`
+- `Corrige o valor do PCS para 279 mil` · `Exclui a nota sobre a reunião de ontem` (ele pede confirmação)
+
+**Tipos de registro:** compra, serviço, despesa, entrega, tarefa, marco, reunião, problema, documento, contato, nota.
+**Status:** pendente, em andamento, concluído, atrasado, cancelado. Itens com prazo vencido aparecem como atrasados automaticamente.
+**Custo lançado** = soma de compras, serviços e despesas (exceto cancelados).
+
+## HUD
+
+- **Central:** KPIs (projetos ativos, custo, prazos em 7 dias, atrasados), busca, filtro por status e um card por projeto (status, tarefas, custo × orçamento, próximo prazo).
+- **Projeto:** clique no card → todos os registros com filtro por tipo e busca, troca rápida de status, edição/exclusão, prazos e pendências, custos por categoria. Editar e excluir o projeto também.
+- **Tempo real:** o que o agente grava pelo WhatsApp aparece na HUD sozinho (indicador "● ao vivo").
+- Os dados também podem ser editados direto no Supabase em **Table Editor**.
+
+## Custos
+
+- Supabase, GitHub Pages: plano grátis atende uso pessoal.
+- WhatsApp Cloud API: conversas iniciadas por você (respostas do bot dentro de 24 h) não são cobradas.
+- Claude (modelo `claude-opus-5-5`): cobrado por uso na conta da Anthropic — tipicamente alguns centavos por mensagem.
+
+## Ajustes comuns
+
+- **Mudar o comportamento do agente:** edite o texto `SYSTEM` no começo de `supabase/functions/whatsapp/index.ts`.
+- **Novos tipos de registro:** adicione o tipo na `check` de `registros.tipo` no `schema.sql`, na lista `TIPOS` da função e no objeto `TIPOS` de `docs/app.js`.
+- **Logs de erro do agente:** Supabase → Edge Functions → whatsapp → Logs.

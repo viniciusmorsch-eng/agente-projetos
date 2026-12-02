@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HUD · Projetos</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b1118'/><path d='M8 22V10l8 6 8-6v12' fill='none' stroke='%2322d3c5' stroke-width='2.6' stroke-linejoin='round'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topo">
+    <a class="marca" href="#/">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0f1822"/><path d="M8 22V10l8 6 8-6v12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/></svg>
+      <span>HUD <b>Projetos</b></span>
+    </a>
+    <span id="selo-demo" class="selo" hidden>MODO DEMO</span>
+    <span id="ao-vivo" class="ao-vivo" hidden title="Atualiza sozinho quando o agente grava algo">● ao vivo</span>
+    <div class="topo-dir">
+      <span id="relogio" class="mono suave"></span>
+      <button id="btn-sair" class="btn fantasma" hidden>Sair</button>
+    </div>
+  </header>
+
+  <main id="app" aria-live="polite"></main>
+
+  <dialog id="modal">
+    <form id="modal-form" method="dialog">
+      <header class="modal-topo">
+        <h2 id="modal-titulo"></h2>
+        <button type="button" class="btn icone" data-fechar aria-label="Fechar">✕</button>
+      </header>
+      <div id="modal-corpo" class="modal-corpo"></div>
+      <footer class="modal-rodape">
+        <button type="button" class="btn fantasma" data-fechar>Cancelar</button>
+        <button type="submit" class="btn primario" value="ok">Salvar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Configuração mínima para o deploy via Supabase CLI / GitHub Actions
+[functions.whatsapp]
+# A Meta não envia JWT do Supabase, então a verificação fica desligada.
+# A segurança vem do ALLOWED_NUMBERS e (opcional) do META_APP_SECRET.
+verify_jwt = false
