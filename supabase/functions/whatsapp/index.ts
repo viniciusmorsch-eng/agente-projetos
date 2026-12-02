@@ -58,6 +58,8 @@ Como trabalhar:
 - Para perguntas, consulte o banco ("resumo_projeto", "buscar_registros", "listar_projetos") e responda só com o que está salvo. Nunca invente dados.
 - Para corrigir ou concluir algo, busque o registro e use "atualizar_registro". Antes de excluir qualquer coisa, peça confirmação.
 - Uma mensagem pode ter vários fatos: registre cada um separadamente.
+- "Lembrete", "me lembra de", "não esquecer de" → tipo "lembrete", com a data em "data_prevista". Algo a fazer → tipo "tarefa".
+- Etiqueta só quando o usuário disser: "urgente" → urgente; "importante"/"prioridade" → importante; "aguardando"/"esperando retorno de alguém" → aguardando. Para tirar, use "nenhuma".
 
 Estilo da resposta (é WhatsApp):
 - Português do Brasil. Responda só o que foi perguntado, da forma mais curta possível.
@@ -71,7 +73,9 @@ Estilo da resposta (é WhatsApp):
 // ---------------------------------------------------------------------
 // Ferramentas que o Claude pode usar
 // ---------------------------------------------------------------------
-const TIPOS = ["compra", "servico", "despesa", "entrega", "tarefa", "marco", "reuniao", "problema", "documento", "contato", "nota"];
+const TIPOS = ["compra", "servico", "despesa", "entrega", "tarefa", "lembrete", "marco", "reuniao", "problema", "documento", "contato", "nota"];
+const ETIQUETAS = ["urgente", "importante", "aguardando", "nenhuma"];
+const etiqueta = { type: "string", enum: ETIQUETAS, description: "Prioridade: urgente, importante, aguardando (depende de terceiros) ou nenhuma (remove)" };
 const STATUS_REG = ["pendente", "em_andamento", "concluido", "atrasado", "cancelado"];
 const STATUS_PROJ = ["planejamento", "em_andamento", "pausado", "concluido", "cancelado"];
 const data = { type: "string", description: "Data no formato AAAA-MM-DD" };
@@ -123,7 +127,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
   {
     name: "registrar",
     description:
-      "Salva um fato em um projeto: compra, serviço, despesa, entrega, tarefa, marco, reunião, problema, documento, contato ou nota.",
+      "Salva um fato em um projeto: compra, serviço, despesa, entrega, tarefa, lembrete, marco, reunião, problema, documento, contato ou nota.",
     input_schema: {
       type: "object",
       properties: {
@@ -136,6 +140,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         data_evento: { ...data, description: "Quando aconteceu (padrão: hoje), AAAA-MM-DD" },
         data_prevista: { ...data, description: "Prazo ou previsão de entrega, AAAA-MM-DD" },
         status: { type: "string", enum: STATUS_REG },
+        etiqueta,
         dados: { type: "object", description: "Campos extras livres (quantidade, NF, pagamento, contato...)" },
       },
       required: ["projeto", "tipo", "titulo"],
@@ -150,6 +155,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         projeto: { type: "string" },
         tipo: { type: "string", enum: TIPOS },
         status: { type: "string", enum: STATUS_REG },
+        etiqueta: { type: "string", enum: ETIQUETAS.slice(0, 3) },
         texto: { type: "string", description: "Palavra-chave no título, descrição ou fornecedor" },
         prazo_ate: { ...data, description: "Somente itens com prazo até esta data" },
         limite: { type: "integer", description: "Máximo de resultados (padrão 30)" },
@@ -180,6 +186,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         data_evento: data,
         data_prevista: data,
         status: { type: "string", enum: STATUS_REG },
+        etiqueta,
         dados: { type: "object" },
       },
       required: ["id"],
@@ -201,7 +208,13 @@ const pick = (a: Args, keys: string[]) =>
   Object.fromEntries(keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== "").map((k) => [k, a[k]]));
 
 const CAMPOS_PROJ = ["nome", "cliente", "descricao", "status", "data_inicio", "data_previsao", "orcamento"];
-const CAMPOS_REG = ["tipo", "titulo", "descricao", "valor", "fornecedor", "data_evento", "data_prevista", "status", "dados"];
+const CAMPOS_REG = ["tipo", "titulo", "descricao", "valor", "fornecedor", "data_evento", "data_prevista", "status", "etiqueta", "dados"];
+// "nenhuma" remove a etiqueta
+const camposReg = (a: Args) => {
+  const c: Args = pick(a, CAMPOS_REG);
+  if (c.etiqueta === "nenhuma") c.etiqueta = null;
+  return c;
+};
 
 async function acharProjeto(nome: unknown) {
   const termo = String(nome ?? "").trim();
@@ -241,18 +254,19 @@ async function executar(nome: string, a: Args): Promise<unknown> {
     }
     case "registrar": {
       const p = await acharProjeto(a.projeto);
-      const row = { ...pick(a, CAMPOS_REG), projeto_id: p.id, origem: "whatsapp" };
+      const row = { ...camposReg(a), projeto_id: p.id, origem: "whatsapp" };
       const salvo = ok(await db.from("registros").insert(row).select().single());
       return { projeto: p.nome, registro: salvo };
     }
     case "buscar_registros": {
       let q = db.from("registros")
-        .select("id,tipo,titulo,descricao,valor,fornecedor,data_evento,data_prevista,status,dados,projetos(nome)")
+        .select("*,projetos(nome)")
         .order("data_evento", { ascending: false })
         .limit(Number(a.limite ?? 30));
       if (a.projeto) q = q.eq("projeto_id", (await acharProjeto(a.projeto)).id);
       if (a.tipo) q = q.eq("tipo", a.tipo as string);
       if (a.status) q = q.eq("status", a.status as string);
+      if (a.etiqueta) q = q.eq("etiqueta", a.etiqueta as string);
       if (a.prazo_ate) q = q.lte("data_prevista", a.prazo_ate as string);
       if (a.texto) {
         const t = String(a.texto).replace(/[,()]/g, " ");
@@ -265,14 +279,14 @@ async function executar(nome: string, a: Args): Promise<unknown> {
       const resumo = ok(await db.from("projetos_resumo").select("*").eq("id", p.id).single());
       const regs = ok(
         await db.from("registros")
-          .select("id,tipo,titulo,descricao,valor,fornecedor,data_evento,data_prevista,status,dados")
+          .select("*")
           .eq("projeto_id", p.id)
           .order("data_evento", { ascending: false }),
       );
       return { projeto: resumo, registros: regs };
     }
     case "atualizar_registro":
-      return ok(await db.from("registros").update(pick(a, CAMPOS_REG)).eq("id", a.id as string).select().single());
+      return ok(await db.from("registros").update(camposReg(a)).eq("id", a.id as string).select().single());
     case "excluir_registro":
       ok(await db.from("registros").delete().eq("id", a.id as string));
       return { excluido: a.id };

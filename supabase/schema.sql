@@ -30,7 +30,7 @@ create table if not exists public.registros (
   id            uuid primary key default gen_random_uuid(),
   projeto_id    uuid not null references public.projetos(id) on delete cascade,
   tipo          text not null default 'nota'
-                check (tipo in ('compra','servico','despesa','entrega','tarefa','marco',
+                check (tipo in ('compra','servico','despesa','entrega','tarefa','lembrete','marco',
                                 'reuniao','problema','documento','contato','nota')),
   titulo        text not null,
   descricao     text,
@@ -40,11 +40,22 @@ create table if not exists public.registros (
   data_prevista date,                         -- prazo / previsão de entrega
   status        text not null default 'pendente'
                 check (status in ('pendente','em_andamento','concluido','atrasado','cancelado')),
-  dados         jsonb not null default '{}'::jsonb,  -- campos extras livres (qtd, NF, contato...)
+  etiqueta      text check (etiqueta in ('urgente','importante','aguardando')),  -- prioridade (vazio = normal)
+  dados        jsonb not null default '{}'::jsonb,  -- campos extras livres (qtd, NF, contato...)
   origem        text not null default 'hud' check (origem in ('whatsapp','hud')),
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
+
+-- Atualiza bancos criados antes dos lembretes e etiquetas (dez/2026)
+alter table public.registros add column if not exists etiqueta text;
+alter table public.registros drop constraint if exists registros_tipo_check;
+alter table public.registros add constraint registros_tipo_check
+  check (tipo in ('compra','servico','despesa','entrega','tarefa','lembrete','marco',
+                  'reuniao','problema','documento','contato','nota'));
+alter table public.registros drop constraint if exists registros_etiqueta_check;
+alter table public.registros add constraint registros_etiqueta_check
+  check (etiqueta in ('urgente','importante','aguardando'));
 
 create index if not exists registros_projeto_idx on public.registros(projeto_id);
 create index if not exists registros_prevista_idx on public.registros(data_prevista);

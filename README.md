@@ -126,14 +126,18 @@ Fale naturalmente. Alguns exemplos:
 - `O cabeamento do BESS chegou hoje` → o agente marca a entrega como concluída
 - `O que está atrasado?` · `Resumo do BESS Solturi` · `Quanto gastei com a Prysmian?`
 - `Corrige o valor do PCS para 279 mil` · `Exclui a nota sobre a reunião de ontem` (ele pede confirmação)
+- `Lembrete urgente no BESS: cobrar NF da Prysmian amanhã` · `A ART do BESS está aguardando o cliente`
 
-**Tipos de registro:** compra, serviço, despesa, entrega, tarefa, marco, reunião, problema, documento, contato, nota.
+**Tipos de registro:** compra, serviço, despesa, entrega, tarefa, lembrete, marco, reunião, problema, documento, contato, nota.
+**Etiquetas:** urgente, importante, aguardando (vazio = normal).
 **Status:** pendente, em andamento, concluído, atrasado, cancelado. Itens com prazo vencido aparecem como atrasados automaticamente.
 **Custo lançado** = soma de compras, serviços e despesas (exceto cancelados).
 
 ## HUD
 
 - **Central:** KPIs (projetos ativos, custo, prazos em 7 dias, atrasados), busca, filtro por status e um card por projeto (status, tarefas, custo × orçamento, próximo prazo).
+- **Tarefas e lembretes (na Central):** lista de tudo que está em aberto em todos os projetos, com filtros (urgentes, importantes, aguardando, atrasados, próximos 7 dias, últimos lançamentos). Botões **+ Tarefa**, **+ Lembrete** e **+ Lançamento**; ✓ conclui o item e ✎ altera qualquer item já lançado.
+- **Atualização de dezembro/2026:** para usar lembretes e etiquetas num banco criado antes, rode uma vez [`supabase/atualizacao-lembretes.sql`](supabase/atualizacao-lembretes.sql) no SQL Editor.
 - **Projeto:** clique no card → todos os registros com filtro por tipo e busca, troca rápida de status, edição/exclusão, prazos e pendências, custos por categoria. Editar e excluir o projeto também.
 - **Tempo real:** o que o agente grava pelo WhatsApp aparece na HUD sozinho (indicador "● ao vivo").
 - Os dados também podem ser editados direto no Supabase em **Table Editor**.

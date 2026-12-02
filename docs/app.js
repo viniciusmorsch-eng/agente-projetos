@@ -19,12 +19,15 @@
   };
   const TIPOS = {
     compra: ["Compra", "🛒"], servico: ["Serviço", "🛠"], despesa: ["Despesa", "💸"],
-    entrega: ["Entrega", "📦"], tarefa: ["Tarefa", "✔"], marco: ["Marco", "🚩"],
+    entrega: ["Entrega", "📦"], tarefa: ["Tarefa", "✔"], lembrete: ["Lembrete", "🔔"], marco: ["Marco", "🚩"],
     reuniao: ["Reunião", "👥"], problema: ["Problema", "⚠"], documento: ["Documento", "📄"],
     contato: ["Contato", "☎"], nota: ["Nota", "📝"],
   };
   const TIPOS_CUSTO = ["compra", "servico", "despesa"];
   const ABERTOS = ["pendente", "em_andamento", "atrasado"];
+  // Etiquetas de prioridade (vazio = normal)
+  const ETIQUETAS = { urgente: "Urgente", importante: "Importante", aguardando: "Aguardando" };
+  const etq = (k) => (ETIQUETAS[k] ? `<span class="etq e-${k}">${ETIQUETAS[k]}</span>` : "");
 
   // ------------------------------------------------------------------
   // Utilidades
@@ -79,7 +82,7 @@
   const sb = DEMO ? null : window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
 
   const demo = {
-    chave: "hud_demo_v1",
+    chave: "hud_demo_v2",
     ler() {
       const raw = localStorage.getItem(this.chave);
       if (raw) return JSON.parse(raw);
@@ -106,7 +109,9 @@
         r(p1, { tipo: "compra", titulo: "PCS 250 kW", valor: 285000, fornecedor: "Sungrow", data_evento: d(-20), data_prevista: d(-2), status: "atrasado" }),
         r(p1, { tipo: "servico", titulo: "Base civil e eletrocalhas", valor: 96000, fornecedor: "Construtora Delta", data_evento: d(-12), data_prevista: d(4), status: "em_andamento" }),
         r(p1, { tipo: "tarefa", titulo: "Aprovar projeto executivo na concessionária", data_evento: d(-30), status: "concluido" }),
-        r(p1, { tipo: "tarefa", titulo: "Emitir ART de execução", data_evento: d(-8), data_prevista: d(2), status: "pendente" }),
+        r(p1, { tipo: "tarefa", titulo: "Emitir ART de execução", data_evento: d(-8), data_prevista: d(2), status: "pendente", etiqueta: "urgente" }),
+        r(p1, { tipo: "lembrete", titulo: "Cobrar NF do cabeamento da Prysmian", data_evento: d(-1), data_prevista: d(1), status: "pendente", etiqueta: "aguardando", origem: "hud" }),
+        r(p1, { tipo: "lembrete", titulo: "Confirmar janela de desligamento com o cliente", data_evento: d(0), data_prevista: d(6), status: "pendente", etiqueta: "importante", origem: "hud" }),
         r(p1, { tipo: "tarefa", titulo: "Comissionamento e testes", data_evento: d(-1), data_prevista: d(48), status: "pendente" }),
         r(p1, { tipo: "reuniao", titulo: "Kick-off com cliente", descricao: "Definido cronograma macro e responsáveis.", data_evento: d(-38), status: "concluido", origem: "hud" }),
         r(p1, { tipo: "marco", titulo: "Energização do sistema", data_evento: d(0), data_prevista: d(50), status: "pendente" }),
@@ -154,7 +159,10 @@
   // ------------------------------------------------------------------
   // Estado
   // ------------------------------------------------------------------
-  const estado = { projetos: [], registros: [], filtroStatus: "ativos", busca: "", filtroTipo: "todos", buscaReg: "" };
+  const estado = {
+    projetos: [], registros: [], filtroStatus: "ativos", busca: "", filtroTipo: "todos", buscaReg: "",
+    filtroPend: "abertos", verTodasPend: false, ultimoProjeto: null,
+  };
 
   function resumo(p) {
     const regs = estado.registros.filter((r) => r.projeto_id === p.id);
@@ -250,6 +258,7 @@
         ${kpi("Prazos em 7 dias", prox7, "entregas e tarefas abertas", "var(--amarelo)")}
         ${kpi("Atrasados", atras, atras ? "precisam de atenção" : "tudo em dia", atras ? "var(--vermelho)" : "var(--verde)")}
       </section>
+      ${painelPendencias()}
       <div class="filtros">
         <div class="busca"><input id="busca" type="search" placeholder="Buscar projeto ou cliente…" value="${esc(estado.busca)}" /></div>
         <div class="chips">${chips}</div>
@@ -267,6 +276,114 @@
     app.querySelectorAll("[data-status]").forEach((b) => b.addEventListener("click", () => { estado.filtroStatus = b.dataset.status; telaHub(); }));
     app.querySelectorAll("[data-projeto]").forEach((c) => c.addEventListener("click", () => { location.hash = `#/p/${c.dataset.projeto}`; }));
     $("#novo-projeto").onclick = $("#novo-projeto-2").onclick = () => editarProjeto();
+
+    // painel de tarefas e lembretes
+    app.querySelectorAll("[data-pend]").forEach((b) => b.addEventListener("click", () => {
+      estado.filtroPend = b.dataset.pend; estado.verTodasPend = false; telaHub();
+    }));
+    $("#mais-pend")?.addEventListener("click", () => { estado.verTodasPend = !estado.verTodasPend; telaHub(); });
+    $("#nova-tarefa").onclick = () => novoItem("tarefa");
+    $("#novo-lembrete").onclick = () => novoItem("lembrete");
+    $("#novo-lancamento").onclick = () => novoItem("compra");
+    ligarAcoesRegistro();
+  }
+
+  // Pendências: tarefas e lembretes abertos, itens com etiqueta e atrasados
+  const ehPendencia = (r) => ABERTOS.includes(r.status) && (["tarefa", "lembrete"].includes(r.tipo) || ETIQUETAS[r.etiqueta] || atrasado(r));
+  const pesoPend = (r) => (r.etiqueta === "urgente" ? 0 : atrasado(r) ? 1 : r.etiqueta === "importante" ? 2 : r.etiqueta === "aguardando" ? 4 : 3);
+  const ordemPend = (a, b) => pesoPend(a) - pesoPend(b) ||
+    (a.data_prevista || "9999").localeCompare(b.data_prevista || "9999") || (b.created_at || "").localeCompare(a.created_at || "");
+
+  function painelPendencias() {
+    const regs = estado.registros;
+    const pend = regs.filter(ehPendencia);
+    const semana = regs.filter((r) => ABERTOS.includes(r.status) && r.data_prevista && diasAte(r.data_prevista) >= 0 && diasAte(r.data_prevista) <= 7);
+    const filtros = {
+      abertos: ["Abertos", pend],
+      urgente: ["Urgentes", pend.filter((r) => r.etiqueta === "urgente")],
+      importante: ["Importantes", pend.filter((r) => r.etiqueta === "importante")],
+      aguardando: ["Aguardando", pend.filter((r) => r.etiqueta === "aguardando")],
+      atrasados: ["Atrasados", regs.filter(atrasado)],
+      semana: ["Próximos 7 dias", semana],
+      recentes: ["Últimos lançamentos", null],
+    };
+    const atual = filtros[estado.filtroPend] ? estado.filtroPend : "abertos";
+    let lista = atual === "recentes"
+      ? [...regs].sort((a, b) => (b.updated_at || b.created_at || "").localeCompare(a.updated_at || a.created_at || "")).slice(0, 30)
+      : [...filtros[atual][1]].sort(ordemPend);
+    const total = lista.length;
+    if (!estado.verTodasPend) lista = lista.slice(0, 8);
+
+    const chips = Object.entries(filtros).map(([k, [n, l]]) =>
+      `<button class="chip ${atual === k ? "ativo" : ""}" data-pend="${k}">${n}${l ? `<span class="n">${l.length}</span>` : ""}</button>`).join("");
+    const vazio = { abertos: "Nenhuma tarefa ou lembrete em aberto.", recentes: "Nenhum lançamento ainda." }[atual] || "Nada neste filtro.";
+
+    return `
+      <section class="painel painel-pend">
+        <header>
+          <h2>Tarefas e lembretes</h2>
+          <div class="chips">${chips}</div>
+          <div class="dir">
+            <button class="btn" id="nova-tarefa">+ Tarefa</button>
+            <button class="btn" id="novo-lembrete">+ Lembrete</button>
+            <button class="btn" id="novo-lancamento">+ Lançamento</button>
+          </div>
+        </header>
+        ${total ? `<ul class="lista-pend">${lista.map(itemPend).join("")}</ul>` : `<div class="vazio">${vazio}</div>`}
+        ${total > 8 ? `<button class="mais-itens" id="mais-pend">${estado.verTodasPend ? "Mostrar menos" : `Ver todos (${total})`}</button>` : ""}
+      </section>`;
+  }
+
+  function itemPend(r) {
+    const p = estado.projetos.find((x) => x.id === r.projeto_id);
+    const [nomeTipo, icone] = TIPOS[r.tipo] || [r.tipo, "•"];
+    const aberto = ABERTOS.includes(r.status);
+    const atras = atrasado(r);
+    const meta = [
+      p ? `<a href="#/p/${p.id}">${esc(p.nome)}</a>` : "",
+      nomeTipo,
+      r.valor != null ? moeda(r.valor) : "",
+      !aberto ? STATUS_REG[r.status] || r.status : "",
+    ].filter(Boolean).join(" · ");
+    return `
+      <li class="pend ${aberto ? "" : "fechado"}">
+        ${aberto
+          ? `<button class="ok-btn" data-concluir="${r.id}" title="Marcar como concluído" aria-label="Concluir ${esc(r.titulo)}">✓</button>`
+          : `<span class="ok-btn feito" aria-hidden="true">✓</span>`}
+        <span class="pend-icone" aria-hidden="true">${icone}</span>
+        <div class="pend-corpo">
+          <div class="pend-titulo"><span>${esc(r.titulo)}</span>${etq(r.etiqueta)}</div>
+          <div class="pend-meta">${meta}</div>
+        </div>
+        <span class="pend-data ${atras ? "atrasada" : ""}">${r.data_prevista
+          ? `${fmtDataCurta(r.data_prevista)}<small>${atras ? "atrasado" : emDias(r.data_prevista)}</small>` : ""}</span>
+        <button class="btn icone" data-editar="${r.id}" title="Editar" aria-label="Editar ${esc(r.titulo)}">✎</button>
+      </li>`;
+  }
+
+  // Abre o formulário já no tipo certo, no último projeto usado (ou no primeiro ativo)
+  function novoItem(tipo) {
+    if (!estado.projetos.length) { toast("Crie um projeto primeiro."); return; }
+    const ativo = estado.projetos.find((p) => p.status === "em_andamento" || p.status === "planejamento");
+    const projeto_id = estado.projetos.some((p) => p.id === estado.ultimoProjeto) ? estado.ultimoProjeto : (ativo || estado.projetos[0]).id;
+    editarRegistro({ tipo, projeto_id, ...(tipo === "lembrete" ? { data_prevista: hojeISO() } : {}) });
+  }
+
+  // Editar, excluir, concluir e trocar status (usado no hub e na tela do projeto)
+  function ligarAcoesRegistro() {
+    const achar = (id) => estado.registros.find((r) => r.id === id);
+    app.querySelectorAll("[data-editar]").forEach((b) => b.addEventListener("click", () => editarRegistro(achar(b.dataset.editar))));
+    app.querySelectorAll("[data-concluir]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      await tentar(() => api.salvar("registros", { id: b.dataset.concluir, status: "concluido" }), "Concluído ✓");
+    }));
+    app.querySelectorAll("[data-excluir]").forEach((b) => b.addEventListener("click", async () => {
+      const r = achar(b.dataset.excluir);
+      if (confirm(`Excluir "${r.titulo}"?`)) await tentar(() => api.excluir("registros", r.id), "Registro excluído");
+    }));
+    app.querySelectorAll("select[data-status-reg]").forEach((s) => s.addEventListener("change", async () => {
+      await tentar(() => api.salvar("registros", { id: s.dataset.statusReg, status: s.value }), "Status atualizado");
+    }));
   }
 
   const kpi = (rot, val, det, cor) =>
@@ -337,6 +454,8 @@
         <div class="acoes">
           <button class="btn" id="editar-projeto">Editar projeto</button>
           <button class="btn perigo" id="excluir-projeto">Excluir</button>
+          <button class="btn" id="tarefa-projeto">+ Tarefa</button>
+          <button class="btn" id="lembrete-projeto">+ Lembrete</button>
           <button class="btn primario" id="novo-registro">+ Registro</button>
         </div>
       </div>
@@ -390,15 +509,9 @@
       estado.buscaReg = e.target.value; const pos = e.target.selectionStart;
       telaProjeto(id); const b = $("#busca-reg"); b.focus(); b.setSelectionRange(pos, pos);
     });
-    app.querySelectorAll("[data-editar]").forEach((b) => b.addEventListener("click", () => editarRegistro(estado.registros.find((r) => r.id === b.dataset.editar))));
-    app.querySelectorAll("[data-excluir]").forEach((b) => b.addEventListener("click", async () => {
-      const r = estado.registros.find((x) => x.id === b.dataset.excluir);
-      if (confirm(`Excluir "${r.titulo}"?`)) await tentar(() => api.excluir("registros", r.id), "Registro excluído");
-    }));
-    app.querySelectorAll("select[data-status-reg]").forEach((sel) => sel.addEventListener("change", async () => {
-      const r = estado.registros.find((x) => x.id === sel.dataset.statusReg);
-      await tentar(() => api.salvar("registros", { id: r.id, status: sel.value }), "Status atualizado");
-    }));
+    $("#tarefa-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "tarefa" });
+    $("#lembrete-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() });
+    ligarAcoesRegistro();
   }
 
   function linhaRegistro(r) {
@@ -409,7 +522,7 @@
     return `<tr>
       <td><span class="tipo"><i>${icone}</i>${nomeTipo}</span></td>
       <td>
-        <div class="reg-titulo">${esc(r.titulo)}</div>
+        <div class="reg-titulo">${esc(r.titulo)} ${etq(r.etiqueta)}</div>
         ${r.fornecedor ? `<div class="reg-desc">Fornecedor: ${esc(r.fornecedor)}</div>` : ""}
         ${r.descricao ? `<div class="reg-desc">${esc(r.descricao)}</div>` : ""}
         ${extras ? `<div class="extras">${extras}</div>` : ""}
@@ -445,7 +558,7 @@
     modal.querySelector("input, select, textarea")?.focus();
   }
 
-  const campo = (rot, html, cheio) => `<label class="campo ${cheio ? "cheio" : ""}"><span>${rot}</span>${html}</label>`;
+  const campo = (rot, html, cheio, cls = "") => `<label class="campo ${cheio ? "cheio" : ""} ${cls}"><span>${rot}</span>${html}</label>`;
   const inp = (nome, valor, tipo = "text", extra = "") => `<input name="${nome}" type="${tipo}" value="${esc(valor ?? "")}" ${extra} />`;
   const sel = (nome, opcoes, valor) => `<select name="${nome}">${Object.entries(opcoes).map(([k, n]) => `<option value="${k}" ${valor === k ? "selected" : ""}>${Array.isArray(n) ? `${n[1]} ${n[0]}` : n}</option>`).join("")}</select>`;
   const txt = (nome, valor) => `<textarea name="${nome}">${esc(valor ?? "")}</textarea>`;
@@ -474,30 +587,48 @@
   function editarRegistro(r = {}) {
     const dadosTxt = Object.entries(r.dados || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n");
     const projetos = Object.fromEntries(estado.projetos.map((p) => [p.id, p.nome]));
-    abrirModal(r.id ? "Editar registro" : "Novo registro", `
+    const tipo = r.tipo || "compra";
+    const titulos = { tarefa: ["Nova tarefa", "Editar tarefa"], lembrete: ["Novo lembrete", "Editar lembrete"] };
+    const [tNovo, tEditar] = titulos[tipo] || ["Novo registro", "Editar registro"];
+    const rotPrazo = (t) => (t === "lembrete" ? "Lembrar em" : t === "tarefa" ? "Prazo" : "Prazo / previsão de entrega");
+    const exemplo = { tarefa: "Ex: Emitir ART de execução", lembrete: "Ex: Cobrar NF do fornecedor" }[tipo] || "Ex: Compra de cabeamento";
+    abrirModal(r.id ? tEditar : tNovo, `
       ${campo("Projeto", sel("projeto_id", projetos, r.projeto_id), true)}
-      ${campo("Tipo", sel("tipo", TIPOS, r.tipo || "compra"))}
+      ${campo("Título *", inp("titulo", r.titulo, "text", `required placeholder="${exemplo}"`), true)}
+      ${campo("Tipo", sel("tipo", TIPOS, tipo))}
+      ${campo("Etiqueta", sel("etiqueta", { "": "Normal", ...ETIQUETAS }, r.etiqueta || ""))}
+      ${campo(`<span id="rot-prazo">${rotPrazo(tipo)}</span>`, inp("data_prevista", r.data_prevista, "date"))}
       ${campo("Status", sel("status", STATUS_REG, r.status || "pendente"))}
-      ${campo("Título *", inp("titulo", r.titulo, "text", 'required placeholder="Ex: Compra de cabeamento"'), true)}
-      ${campo("Valor (R$)", inp("valor", numTexto(r.valor), "text", 'inputmode="decimal" placeholder="0,00"'))}
-      ${campo("Fornecedor", inp("fornecedor", r.fornecedor))}
-      ${campo("Data", inp("data_evento", r.data_evento || hojeISO(), "date"))}
-      ${campo("Prazo / previsão de entrega", inp("data_prevista", r.data_prevista, "date"))}
+      ${campo("Valor (R$)", inp("valor", numTexto(r.valor), "text", 'inputmode="decimal" placeholder="0,00"'), false, "so-lancamento")}
+      ${campo("Fornecedor", inp("fornecedor", r.fornecedor), false, "so-lancamento")}
+      ${campo("Data do lançamento", inp("data_evento", r.data_evento || hojeISO(), "date"), false, "so-lancamento")}
+      <span class="so-lancamento"></span>
       ${campo("Descrição", txt("descricao", r.descricao), true)}
-      ${campo("Campos extras (um por linha, “chave: valor”)", `<textarea name="dados" placeholder="quantidade: 2.000 m\nNF: 12345">${esc(dadosTxt)}</textarea>`, true)}`,
+      ${campo("Campos extras (um por linha, “chave: valor”)", `<textarea name="dados" placeholder="quantidade: 2.000 m\nNF: 12345">${esc(dadosTxt)}</textarea>`, true, "so-lancamento")}`,
       async (f) => {
         const dados = {};
         String(f.get("dados") || "").split("\n").forEach((l) => {
           const i = l.indexOf(":"); if (i > 0) dados[l.slice(0, i).trim()] = l.slice(i + 1).trim();
         });
+        const etiqueta = vazioNulo(f.get("etiqueta"));
+        estado.ultimoProjeto = f.get("projeto_id");
+        const tipoSalvo = f.get("tipo");
         return tentar(() => api.salvar("registros", {
           ...(r.id ? { id: r.id } : { origem: "hud" }),
-          projeto_id: f.get("projeto_id"), tipo: f.get("tipo"), status: f.get("status"),
+          projeto_id: f.get("projeto_id"), tipo: tipoSalvo, status: f.get("status"),
           titulo: f.get("titulo").trim(), valor: numero(f.get("valor")), fornecedor: vazioNulo(f.get("fornecedor")),
-          data_evento: vazioNulo(f.get("data_evento")), data_prevista: vazioNulo(f.get("data_prevista")),
+          data_evento: vazioNulo(f.get("data_evento")) || hojeISO(), data_prevista: vazioNulo(f.get("data_prevista")),
           descricao: vazioNulo(f.get("descricao")), dados,
-        }), r.id ? "Registro atualizado" : "Registro criado");
+          // só envia a etiqueta quando usada (funciona mesmo antes de rodar a atualização do banco)
+          ...(etiqueta || r.etiqueta ? { etiqueta } : {}),
+        }), r.id ? "Alterações salvas" : `Adicionado: ${f.get("titulo").trim()}`);
       });
+    const corpo = $("#modal-corpo");
+    corpo.dataset.tipo = tipo;
+    corpo.querySelector('select[name="tipo"]').addEventListener("change", (e) => {
+      corpo.dataset.tipo = e.target.value; $("#rot-prazo").textContent = rotPrazo(e.target.value);
+    });
+    if (!r.id) corpo.querySelector('input[name="titulo"]').focus();
   }
 
   async function tentar(fn, msgOk) {
