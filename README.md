@@ -127,6 +127,10 @@ Fale naturalmente. Alguns exemplos:
 - `O que está atrasado?` · `Resumo do BESS Solturi` · `Quanto gastei com a Prysmian?`
 - `Corrige o valor do PCS para 279 mil` · `Exclui a nota sobre a reunião de ontem` (ele pede confirmação)
 - `Lembrete urgente no BESS: cobrar NF da Prysmian amanhã` · `A ART do BESS está aguardando o cliente`
+- `O BESS está aguardando a chegada do material` · `Começamos a compra complementar do BESS` → muda o **processo atual** do projeto
+- `Cria o processo "Aguardando vistoria da prefeitura"` · `Renomeia o processo X para Y` · `Exclui o processo X` (ele pede confirmação)
+
+**Processo atual:** cada projeto mostra em que etapa está (ex.: compra de material inicial, aguardando chegada de material, aguardando liberação por terceiro, compra de material complementar). Toda resposta do agente sobre um projeto traz a linha `Processo atual: …` com a data em que ele entrou nessa etapa. A lista é editável: pelo WhatsApp, na HUD pelo botão **Processos** (renomear, mudar a ordem, excluir, adicionar) ou escolhendo **Outro…** no seletor do projeto. Uma etapa nova citada no WhatsApp entra na lista sozinha.
 
 **Tipos de registro:** compra, serviço, despesa, entrega, tarefa, lembrete, marco, reunião, problema, documento, contato, nota.
 **Etiquetas:** urgente, importante, aguardando (vazio = normal).
@@ -138,6 +142,7 @@ Fale naturalmente. Alguns exemplos:
 - **Central:** KPIs (projetos ativos, custo, prazos em 7 dias, atrasados), busca, filtro por status e um card por projeto (status, tarefas, custo × orçamento, próximo prazo).
 - **Tarefas e lembretes (na Central):** lista de tudo que está em aberto em todos os projetos, com filtros (urgentes, importantes, aguardando, atrasados, próximos 7 dias, últimos lançamentos). Botões **+ Tarefa**, **+ Lembrete** e **+ Lançamento**; ✓ conclui o item e ✎ altera qualquer item já lançado.
 - **Atualização de dezembro/2026:** para usar lembretes e etiquetas num banco criado antes, rode uma vez [`supabase/atualizacao-lembretes.sql`](supabase/atualizacao-lembretes.sql) no SQL Editor.
+- **Processo atual:** o card mostra o processo de cada projeto; na tela do projeto, troque pelo seletor ao lado de "Processo atual". Num banco criado antes, rode uma vez [`supabase/atualizacao-processos.sql`](supabase/atualizacao-processos.sql) no SQL Editor (antes disso a HUD funciona, só sem os processos).
 - **Projeto:** clique no card → todos os registros com filtro por tipo e busca, troca rápida de status, edição/exclusão, prazos e pendências, custos por categoria. Editar e excluir o projeto também.
 - **Tempo real:** o que o agente grava pelo WhatsApp aparece na HUD sozinho (indicador "● ao vivo").
 - Os dados também podem ser editados direto no Supabase em **Table Editor**.

@@ -64,6 +64,12 @@ Como trabalhar:
 - "Lembrete", "me lembra de", "não esquecer de" → tipo "lembrete", com a data em "data_prevista". Algo a fazer → tipo "tarefa".
 - Etiqueta só quando o usuário disser: "urgente" → urgente; "importante"/"prioridade" → importante; "aguardando"/"esperando retorno de alguém" → aguardando. Para tirar, use "nenhuma".
 
+Processo atual do projeto (em que etapa ele está):
+- Cada projeto tem um "processo atual" escolhido de uma lista editável (ex.: Compra de material inicial, Aguardando chegada de material, Aguardando liberação por terceiro, Compra de material complementar).
+- Quando o usuário disser que o projeto entrou numa etapa ("o BESS está aguardando o material", "começamos a compra complementar"), consulte "listar_processos" e use "atualizar_projeto" com o nome exato do processo que tem o mesmo sentido. Se nenhum servir (algo incomum ou extra), use as palavras do usuário, em poucas palavras e com inicial maiúscula: o processo novo entra na lista automaticamente.
+- Para criar, renomear ou excluir processos da lista, use "gerenciar_processo" (excluir só depois que o usuário confirmar).
+- Sempre que responder qualquer informação sobre um projeto específico, inclua logo abaixo do nome do projeto a linha "Processo atual: <processo>" e, se houver a data, " (desde dd/mm/aaaa)". Se o projeto não tiver processo, escreva "Processo atual: não definido". Ao listar vários projetos, ponha o processo atual de cada um na linha dele.
+
 Estilo da resposta (é WhatsApp):
 - Português do Brasil. Responda só o que foi perguntado, da forma mais curta possível.
 - Não acrescente observações, sugestões, avisos, autocorreções nem perguntas de acompanhamento. Só pergunte algo quando for impossível concluir o pedido sem a resposta.
@@ -82,11 +88,15 @@ const etiqueta = { type: "string", enum: ETIQUETAS, description: "Prioridade: ur
 const STATUS_REG = ["pendente", "em_andamento", "concluido", "atrasado", "cancelado"];
 const STATUS_PROJ = ["planejamento", "em_andamento", "pausado", "concluido", "cancelado"];
 const data = { type: "string", description: "Data no formato AAAA-MM-DD" };
+const processo = {
+  type: "string",
+  description: "Processo atual (etapa) do projeto: nome de um item de listar_processos; um nome novo entra na lista. \"nenhum\" remove.",
+};
 
 const tools: Anthropic.Beta.BetaTool[] = [
   {
     name: "listar_projetos",
-    description: "Lista os projetos com status, total gasto, pendências e próximo prazo.",
+    description: "Lista os projetos com status, processo atual, total gasto, pendências e próximo prazo.",
     input_schema: {
       type: "object",
       properties: { status: { type: "string", enum: STATUS_PROJ, description: "Filtrar por status (opcional)" } },
@@ -105,13 +115,14 @@ const tools: Anthropic.Beta.BetaTool[] = [
         data_inicio: data,
         data_previsao: { ...data, description: "Previsão de conclusão, AAAA-MM-DD" },
         orcamento: { type: "number", description: "Orçamento total em reais" },
+        processo,
       },
       required: ["nome"],
     },
   },
   {
     name: "atualizar_projeto",
-    description: "Altera dados de um projeto (nome, cliente, status, datas, orçamento, descrição).",
+    description: "Altera dados de um projeto (nome, cliente, status, processo atual, datas, orçamento, descrição).",
     input_schema: {
       type: "object",
       properties: {
@@ -123,8 +134,27 @@ const tools: Anthropic.Beta.BetaTool[] = [
         data_inicio: data,
         data_previsao: data,
         orcamento: { type: "number" },
+        processo,
       },
       required: ["projeto"],
+    },
+  },
+  {
+    name: "listar_processos",
+    description: "Lista, em ordem, os processos (etapas) que um projeto pode ter, com quantos projetos estão em cada um.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "gerenciar_processo",
+    description: "Edita a lista de processos: criar um novo, renomear um existente ou excluir (excluir só depois que o usuário confirmar; os projetos nele ficam sem processo).",
+    input_schema: {
+      type: "object",
+      properties: {
+        acao: { type: "string", enum: ["criar", "renomear", "excluir"] },
+        nome: { type: "string", description: "Nome do processo (o novo, ao criar; o atual, ao renomear ou excluir)" },
+        novo_nome: { type: "string", description: "Novo nome, ao renomear" },
+      },
+      required: ["acao", "nome"],
     },
   },
   {
@@ -242,20 +272,82 @@ function ok<T>(r: { data: T; error: { message: string } | null }): T {
   return r.data;
 }
 
+// ---- processos (etapas do projeto) ----
+const semCuringa = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
+async function nomesProcessos() {
+  return (ok(await db.from("processos").select("nome").order("ordem").order("nome")) ?? []).map((p) => p.nome);
+}
+async function acharProcesso(nome: unknown, obrigatorio = false) {
+  const termo = String(nome ?? "").trim();
+  if (!termo) throw new Error("Informe o nome do processo.");
+  const achado = ok(await db.from("processos").select("id,nome").ilike("nome", semCuringa(termo)).limit(1))?.[0] ?? null;
+  if (!achado && obrigatorio) {
+    throw new Error(`Processo "${termo}" não encontrado. Processos existentes: ${(await nomesProcessos()).join(", ") || "nenhum"}.`);
+  }
+  return achado;
+}
+async function criarProcesso(nome: string) {
+  const ult = ok(await db.from("processos").select("ordem").order("ordem", { ascending: false }).limit(1));
+  return ok(await db.from("processos").insert({ nome, ordem: (ult?.[0]?.ordem ?? 0) + 10 }).select("id,nome").single());
+}
+// nome do processo → id: o existente (sem diferenciar maiúsculas) ou um novo no fim da lista; "nenhum" = sem processo
+async function processoId(nome: unknown): Promise<string | null> {
+  const termo = String(nome ?? "").trim();
+  if (/^(nenhum|nenhuma|sem processo|limpar)$/i.test(termo)) return null;
+  return ((await acharProcesso(termo)) ?? (await criarProcesso(termo))).id;
+}
+async function camposProj(a: Args) {
+  const c: Args = pick(a, CAMPOS_PROJ);
+  if (typeof a.processo === "string" && a.processo.trim()) c.processo_id = await processoId(a.processo);
+  return c;
+}
+const projetoCompleto = async (id: string) => ok(await db.from("projetos_resumo").select("*").eq("id", id).single());
+
 async function executar(nome: string, a: Args): Promise<unknown> {
   switch (nome) {
     case "listar_projetos": {
       let q = db.from("projetos_resumo").select(
-        "id,nome,cliente,status,orcamento,total_gasto,pendentes,atrasados,proximo_titulo,proxima_data,data_previsao",
+        "id,nome,cliente,status,processo,processo_desde,orcamento,total_gasto,pendentes,atrasados,proximo_titulo,proxima_data,data_previsao",
       ).order("nome");
       if (a.status) q = q.eq("status", a.status as string);
       return ok(await q);
     }
-    case "criar_projeto":
-      return ok(await db.from("projetos").insert(pick(a, CAMPOS_PROJ)).select().single());
+    case "criar_projeto": {
+      const novo = ok(await db.from("projetos").insert(await camposProj(a)).select("id").single());
+      return await projetoCompleto(novo.id);
+    }
     case "atualizar_projeto": {
       const p = await acharProjeto(a.projeto);
-      return ok(await db.from("projetos").update(pick(a, CAMPOS_PROJ)).eq("id", p.id).select().single());
+      ok(await db.from("projetos").update(await camposProj(a)).eq("id", p.id));
+      return await projetoCompleto(p.id);
+    }
+    case "listar_processos": {
+      const [lista, projs] = await Promise.all([
+        db.from("processos").select("id,nome").order("ordem").order("nome"),
+        db.from("projetos").select("processo_id"),
+      ]);
+      const usados = (ok(projs) ?? []).map((p) => p.processo_id);
+      return (ok(lista) ?? []).map((p) => ({ nome: p.nome, projetos: usados.filter((u) => u === p.id).length }));
+    }
+    case "gerenciar_processo": {
+      const nome = String(a.nome ?? "").trim();
+      if (a.acao === "criar") {
+        if (await acharProcesso(nome)) throw new Error(`O processo "${nome}" já existe.`);
+        return { criado: (await criarProcesso(nome)).nome };
+      }
+      const pr = await acharProcesso(nome, true);
+      if (a.acao === "renomear") {
+        const novo = String(a.novo_nome ?? "").trim();
+        if (!novo) throw new Error("Informe o novo nome do processo.");
+        ok(await db.from("processos").update({ nome: novo }).eq("id", pr.id));
+        return { renomeado: pr.nome, para: novo };
+      }
+      if (a.acao === "excluir") {
+        const afetados = ok(await db.from("projetos").select("nome").eq("processo_id", pr.id)) ?? [];
+        ok(await db.from("processos").delete().eq("id", pr.id));
+        return { excluido: pr.nome, projetos_que_ficaram_sem_processo: afetados.map((p) => p.nome) };
+      }
+      throw new Error(`Ação desconhecida: ${a.acao}`);
     }
     case "registrar": {
       const p = await acharProjeto(a.projeto);

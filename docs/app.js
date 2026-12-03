@@ -28,6 +28,13 @@
   // Etiquetas de prioridade (vazio = normal)
   const ETIQUETAS = { urgente: "Urgente", importante: "Importante", aguardando: "Aguardando" };
   const etq = (k) => (ETIQUETAS[k] ? `<span class="etq e-${k}">${ETIQUETAS[k]}</span>` : "");
+  // Processos iniciais (a lista é editável; no banco ela fica na tabela "processos")
+  const PROCESSOS_PADRAO = [
+    "Levantamento e visita técnica", "Projeto em elaboração", "Aguardando aprovação do cliente",
+    "Aguardando aprovação da concessionária", "Compra de material inicial", "Aguardando chegada de material",
+    "Execução em andamento", "Compra de material complementar", "Aguardando liberação por terceiro",
+    "Testes e comissionamento", "Entrega ao cliente",
+  ];
 
   // ------------------------------------------------------------------
   // Utilidades
@@ -85,23 +92,35 @@
     chave: "hud_demo_v3",
     ler() {
       const raw = localStorage.getItem(this.chave);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (!d.processos) { d.processos = processosPadrao(); this.gravar(d); } // dados de exemplo de antes dos processos
+        return d;
+      }
       const s = semente(); localStorage.setItem(this.chave, JSON.stringify(s)); return s;
     },
     gravar(d) { localStorage.setItem(this.chave, JSON.stringify(d)); },
   };
+
+  function processosPadrao() {
+    const agora = new Date().toISOString();
+    return PROCESSOS_PADRAO.map((nome, i) => ({ id: uid(), nome, ordem: (i + 1) * 10, created_at: agora, updated_at: agora }));
+  }
 
   function semente() {
     const h = parseData(hojeISO());
     const d = (n) => { const x = new Date(h); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
     const agora = new Date().toISOString();
     const p1 = uid(), p2 = uid(), p3 = uid();
+    const processos = processosPadrao();
+    const proc = (nome) => processos.find((x) => x.nome === nome).id;
     const r = (projeto_id, o) => ({ id: uid(), projeto_id, tipo: "nota", descricao: null, valor: null, fornecedor: null, data_evento: d(0), data_prevista: null, status: "pendente", dados: {}, origem: "whatsapp", created_at: agora, updated_at: agora, ...o });
     return {
+      processos,
       projetos: [
-        { id: p1, nome: "BESS Solturi", cliente: "Solturi Energia", descricao: "Sistema de armazenamento em baterias (BESS) 500 kWh / 250 kW com integração à usina FV existente.", status: "em_andamento", data_inicio: d(-40), data_previsao: d(55), orcamento: 1850000, created_at: agora, updated_at: agora },
-        { id: p2, nome: "Usina FV Fazenda Boa Vista", cliente: "Agro Boa Vista", descricao: "Usina solar de solo 1,2 MWp.", status: "planejamento", data_inicio: d(10), data_previsao: d(120), orcamento: 4200000, created_at: agora, updated_at: agora },
-        { id: p3, nome: "Retrofit SE Galpão Norte", cliente: "LogNorte", descricao: "Substituição de painéis e proteção da subestação.", status: "pausado", data_inicio: d(-90), data_previsao: d(-5), orcamento: 320000, created_at: agora, updated_at: agora },
+        { id: p1, nome: "BESS Solturi", cliente: "Solturi Energia", descricao: "Sistema de armazenamento em baterias (BESS) 500 kWh / 250 kW com integração à usina FV existente.", status: "em_andamento", processo_id: proc("Aguardando chegada de material"), processo_desde: d(-6), data_inicio: d(-40), data_previsao: d(55), orcamento: 1850000, created_at: agora, updated_at: agora },
+        { id: p2, nome: "Usina FV Fazenda Boa Vista", cliente: "Agro Boa Vista", descricao: "Usina solar de solo 1,2 MWp.", status: "planejamento", processo_id: proc("Aguardando aprovação da concessionária"), processo_desde: d(-6), data_inicio: d(10), data_previsao: d(120), orcamento: 4200000, created_at: agora, updated_at: agora },
+        { id: p3, nome: "Retrofit SE Galpão Norte", cliente: "LogNorte", descricao: "Substituição de painéis e proteção da subestação.", status: "pausado", processo_id: proc("Aguardando liberação por terceiro"), processo_desde: d(-15), data_inicio: d(-90), data_previsao: d(-5), orcamento: 320000, created_at: agora, updated_at: agora },
       ],
       registros: [
         r(p1, { tipo: "compra", titulo: "Compra de cabeamento CC e CA", valor: 48750, fornecedor: "Prysmian", data_evento: d(-3), data_prevista: d(9), status: "pendente", dados: { "cabo CC": "6 mm² · 2.000 m", "cabo CA": "95 mm² · 400 m", NF: "pendente" } }),
@@ -128,28 +147,44 @@
   const api = {
     async carregar() {
       if (DEMO) return demo.ler();
-      const [p, r] = await Promise.all([
+      const [p, r, pr] = await Promise.all([
         sb.from("projetos").select("*").order("nome"),
         sb.from("registros").select("*").order("data_evento", { ascending: false }).limit(10000),
+        sb.from("processos").select("*").order("ordem").order("nome"),
       ]);
       if (p.error) throw p.error; if (r.error) throw r.error;
-      return { projetos: p.data, registros: r.data };
+      // sem a tabela de processos (banco antes da atualização), a HUD segue funcionando sem eles
+      if (pr.error) console.warn("Processos indisponíveis: rode supabase/atualizacao-processos.sql", pr.error);
+      return { projetos: p.data, registros: r.data, processos: pr.error ? null : pr.data };
     },
+    // grava (cria ou altera) e devolve a linha salva
     async salvar(tabela, obj) {
       if (DEMO) {
         const d = demo.ler(); const lista = d[tabela]; const agora = new Date().toISOString();
-        if (obj.id) { const i = lista.findIndex((x) => x.id === obj.id); lista[i] = { ...lista[i], ...obj, updated_at: agora }; }
-        else lista.push({ ...obj, id: uid(), created_at: agora, updated_at: agora });
-        demo.gravar(d); return;
+        let salvo;
+        if (obj.id) {
+          const i = lista.findIndex((x) => x.id === obj.id);
+          // no banco quem marca o "desde" é um gatilho; aqui a demonstração faz o mesmo
+          const desde = tabela === "projetos" && "processo_id" in obj && obj.processo_id !== lista[i].processo_id
+            ? { processo_desde: obj.processo_id ? agora : null } : {};
+          salvo = lista[i] = { ...lista[i], ...obj, ...desde, updated_at: agora };
+        } else {
+          salvo = { ...obj, id: uid(), created_at: agora, updated_at: agora };
+          if (tabela === "projetos" && obj.processo_id) salvo.processo_desde = agora;
+          lista.push(salvo);
+        }
+        demo.gravar(d); return salvo;
       }
       const { id, created_at, updated_at, ...campos } = obj;
       const q = id ? sb.from(tabela).update(campos).eq("id", id) : sb.from(tabela).insert(campos);
-      const { error } = await q; if (error) throw error;
+      const { data, error } = await q.select().single(); if (error) throw error;
+      return data;
     },
     async excluir(tabela, id) {
       if (DEMO) {
         const d = demo.ler(); d[tabela] = d[tabela].filter((x) => x.id !== id);
         if (tabela === "projetos") d.registros = d.registros.filter((x) => x.projeto_id !== id);
+        if (tabela === "processos") d.projetos.forEach((p) => { if (p.processo_id === id) { p.processo_id = null; p.processo_desde = null; } });
         demo.gravar(d); return;
       }
       const { error } = await sb.from(tabela).delete().eq("id", id); if (error) throw error;
@@ -160,7 +195,7 @@
   // Estado
   // ------------------------------------------------------------------
   const estado = {
-    projetos: [], registros: [], filtroStatus: "ativos", busca: "", filtroTipo: "todos", buscaReg: "",
+    projetos: [], registros: [], processos: [], comProcessos: true, filtroStatus: "ativos", busca: "", filtroTipo: "todos", buscaReg: "",
     filtroPend: "abertos", verTodasPend: false, ultimoProjeto: null,
   };
 
@@ -181,8 +216,31 @@
   async function recarregar() {
     const d = await api.carregar();
     estado.projetos = d.projetos; estado.registros = d.registros;
+    estado.comProcessos = Array.isArray(d.processos);
+    estado.processos = [...(d.processos || [])].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome));
     rotear();
   }
+
+  // ------------------------------------------------------------------
+  // Processo atual (etapa em que o projeto está)
+  // ------------------------------------------------------------------
+  const nomeProcesso = (p) => estado.processos.find((x) => x.id === p.processo_id)?.nome || "";
+  const proxOrdem = () => estado.processos.reduce((m, x) => Math.max(m, x.ordem ?? 0), 0) + 10;
+  // devolve o id do processo com esse nome (sem diferenciar maiúsculas), criando no fim da lista se não existir
+  async function garantirProcesso(nome) {
+    nome = nome.trim();
+    const existe = estado.processos.find((x) => x.nome.toLowerCase() === nome.toLowerCase());
+    if (existe) return existe.id;
+    const novo = await api.salvar("processos", { nome, ordem: proxOrdem() });
+    estado.processos.push(novo);
+    return novo.id;
+  }
+  // opções do seletor de processo: os da lista + criar um novo (+ editar a lista, no seletor rápido)
+  const opcoesProcesso = (atual, comEditar) => `
+    <option value="" ${atual ? "" : "selected"}>— Sem processo definido —</option>
+    ${estado.processos.map((x) => `<option value="${x.id}" ${x.id === atual ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}
+    <option value="__novo">＋ Outro (criar novo processo)…</option>
+    ${comEditar ? `<option value="__editar">✎ Editar lista de processos…</option>` : ""}`;
 
   // ------------------------------------------------------------------
   // Telas
@@ -244,13 +302,16 @@
     const lista = todos.filter(({ p }) => {
       if (estado.filtroStatus === "ativos" && !(p.status === "em_andamento" || p.status === "planejamento")) return false;
       if (!["ativos", "todos"].includes(estado.filtroStatus) && p.status !== estado.filtroStatus) return false;
-      return !termo || `${p.nome} ${p.cliente || ""}`.toLowerCase().includes(termo);
+      return !termo || `${p.nome} ${p.cliente || ""} ${nomeProcesso(p)}`.toLowerCase().includes(termo);
     }).sort((a, b) => b.s.atrasados - a.s.atrasados || b.s.ultima - a.s.ultima);
 
     app.innerHTML = `
       <div class="titulo-pagina">
         <div><h1>Central de projetos</h1><div class="sub">${todos.length} projeto(s) · ${estado.registros.length} registro(s)</div></div>
-        <div class="acoes"><button class="btn primario" id="novo-projeto">+ Novo projeto</button></div>
+        <div class="acoes">
+          ${estado.comProcessos ? `<button class="btn" id="editar-processos" title="Editar a lista de processos (etapas) dos projetos">Processos</button>` : ""}
+          <button class="btn primario" id="novo-projeto">+ Novo projeto</button>
+        </div>
       </div>
       <section class="kpis">
         ${kpi("Projetos ativos", ativos.length, `${todos.length} no total`, "var(--acento)")}
@@ -260,7 +321,7 @@
       </section>
       ${painelPendencias()}
       <div class="filtros">
-        <div class="busca"><input id="busca" type="search" placeholder="Buscar projeto ou cliente…" value="${esc(estado.busca)}" /></div>
+        <div class="busca"><input id="busca" type="search" placeholder="Buscar projeto, cliente ou processo…" value="${esc(estado.busca)}" /></div>
         <div class="chips">${chips}</div>
       </div>
       <section class="grade">
@@ -276,6 +337,7 @@
     app.querySelectorAll("[data-status]").forEach((b) => b.addEventListener("click", () => { estado.filtroStatus = b.dataset.status; telaHub(); }));
     app.querySelectorAll("[data-projeto]").forEach((c) => c.addEventListener("click", () => { location.hash = `#/p/${c.dataset.projeto}`; }));
     $("#novo-projeto").onclick = $("#novo-projeto-2").onclick = () => editarProjeto();
+    $("#editar-processos")?.addEventListener("click", editarProcessos);
 
     // painel de tarefas e lembretes
     app.querySelectorAll("[data-pend]").forEach((b) => b.addEventListener("click", () => {
@@ -403,6 +465,9 @@
           <h3>${esc(p.nome)}</h3>
           <div class="cliente">${esc(p.cliente || "Sem cliente informado")}</div>
         </div>
+        ${estado.comProcessos ? (nomeProcesso(p)
+          ? `<div class="processo-card"><span class="rot">Processo atual</span><b>${esc(nomeProcesso(p))}</b>${p.processo_desde ? `<span class="desde">desde ${fmtDataCurta(p.processo_desde)}</span>` : ""}</div>`
+          : `<div class="processo-card vazio"><span class="rot">Processo atual</span><b>não definido</b></div>`) : ""}
         <div class="metricas">
           <div class="metrica">
             <div class="linha-rot"><span>Tarefas</span><b>${s.tarefasOk}/${s.tarefas}</b></div>
@@ -451,6 +516,12 @@
             <span class="mono">${fmtData(p.data_inicio)} → ${fmtData(p.data_previsao)}</span>
             ${p.data_previsao ? `<span class="fraco">${emDias(p.data_previsao)}</span>` : ""}
           </div>
+          ${estado.comProcessos ? `
+          <div class="processo-atual">
+            <span class="rot">Processo atual</span>
+            <select id="processo-projeto" aria-label="Processo atual">${opcoesProcesso(p.processo_id, true)}</select>
+            ${p.processo_id && p.processo_desde ? `<span class="fraco">desde ${fmtData(p.processo_desde)}${diasAte(p.processo_desde) < 0 ? ` · ${emDias(p.processo_desde)}` : ""}</span>` : ""}
+          </div>` : ""}
         </div>
         <div class="acoes">
           <button class="btn" id="editar-projeto">Editar projeto</button>
@@ -509,6 +580,13 @@
     $("#busca-reg").addEventListener("input", (e) => {
       estado.buscaReg = e.target.value; const pos = e.target.selectionStart;
       telaProjeto(id); const b = $("#busca-reg"); b.focus(); b.setSelectionRange(pos, pos);
+    });
+    $("#processo-projeto")?.addEventListener("change", async (e) => {
+      const v = e.target.value;
+      if (v === "__editar") { e.target.value = p.processo_id || ""; editarProcessos(); return; }
+      if (v === "__novo") { e.target.value = p.processo_id || ""; novoProcesso(p); return; }
+      await tentar(() => api.salvar("projetos", { id: p.id, processo_id: v || null }),
+        v ? `Processo atual: ${estado.processos.find((x) => x.id === v)?.nome}` : "Processo removido");
     });
     $("#tarefa-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "tarefa" });
     $("#lembrete-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() });
@@ -573,17 +651,107 @@
       ${campo("Nome do projeto *", inp("nome", p.nome, "text", "required"), true)}
       ${campo("Cliente", inp("cliente", p.cliente))}
       ${campo("Status", sel("status", STATUS_PROJ, p.status || "em_andamento"))}
+      ${estado.comProcessos ? `
+      ${campo("Processo atual", `<select name="processo_id">${opcoesProcesso(p.processo_id, false)}</select>`, true)}
+      ${campo("Nome do novo processo", inp("processo_novo", "", "text", 'placeholder="Ex: Aguardando vistoria da prefeitura"'), true, "so-novo-proc")}` : ""}
       ${campo("Início", inp("data_inicio", p.data_inicio, "date"))}
       ${campo("Previsão de conclusão", inp("data_previsao", p.data_previsao, "date"))}
       ${campo("Orçamento (R$)", inp("orcamento", numTexto(p.orcamento), "text", 'inputmode="decimal" placeholder="0,00"'))}
       <span></span>
       ${campo("Descrição", txt("descricao", p.descricao), true)}`,
-      async (f) => tentar(() => api.salvar("projetos", {
-        ...(p.id ? { id: p.id } : {}),
-        nome: f.get("nome").trim(), cliente: vazioNulo(f.get("cliente")), status: f.get("status"),
-        data_inicio: vazioNulo(f.get("data_inicio")), data_previsao: vazioNulo(f.get("data_previsao")),
-        orcamento: numero(f.get("orcamento")), descricao: vazioNulo(f.get("descricao")),
-      }), p.id ? "Projeto atualizado" : "Projeto criado"));
+      async (f) => tentar(async () => {
+        let processo = {};
+        if (estado.comProcessos) {
+          let id = f.get("processo_id");
+          if (id === "__novo") { const n = vazioNulo(f.get("processo_novo")); id = n ? await garantirProcesso(n) : p.processo_id; }
+          processo = { processo_id: id || null };
+        }
+        return api.salvar("projetos", {
+          ...(p.id ? { id: p.id } : {}),
+          nome: f.get("nome").trim(), cliente: vazioNulo(f.get("cliente")), status: f.get("status"), ...processo,
+          data_inicio: vazioNulo(f.get("data_inicio")), data_previsao: vazioNulo(f.get("data_previsao")),
+          orcamento: numero(f.get("orcamento")), descricao: vazioNulo(f.get("descricao")),
+        });
+      }, p.id ? "Projeto atualizado" : "Projeto criado"));
+    // "Outro…" mostra o campo para digitar o processo novo
+    const selProc = $('#modal-corpo select[name="processo_id"]'), campoNovo = $("#modal-corpo .so-novo-proc");
+    if (selProc) {
+      const ver = () => { campoNovo.style.display = selProc.value === "__novo" ? "" : "none"; };
+      selProc.addEventListener("change", () => { ver(); if (selProc.value === "__novo") campoNovo.querySelector("input").focus(); });
+      ver();
+    }
+  }
+
+  // Processo novo direto da tela do projeto: entra na lista e vira o processo atual
+  function novoProcesso(p) {
+    abrirModal("Novo processo", `
+      ${campo("Nome do processo *", inp("nome", "", "text", 'required placeholder="Ex: Aguardando vistoria da prefeitura"'), true)}
+      <p class="nota-modal cheio">Ele entra na lista de processos e passa a ser o processo atual de <b>${esc(p.nome)}</b>.</p>`,
+      async (f) => {
+        const nome = f.get("nome").trim();
+        return tentar(async () => api.salvar("projetos", { id: p.id, processo_id: await garantirProcesso(nome) }), `Processo atual: ${nome}`);
+      });
+  }
+
+  // Lista de processos: renomear, reordenar, excluir e adicionar
+  function editarProcessos() {
+    const usos = (id) => estado.projetos.filter((p) => p.processo_id === id).length;
+    const linha = (x) => {
+      const n = x.id ? usos(x.id) : 0;
+      return `<li data-id="${x.id || ""}" data-usos="${n}">
+        <input value="${esc(x.nome)}" aria-label="Nome do processo" />
+        <span class="usos">${n ? `${n} projeto${n > 1 ? "s" : ""}` : ""}</span>
+        <button type="button" class="btn icone" data-mover="-1" title="Subir" aria-label="Subir">↑</button>
+        <button type="button" class="btn icone" data-mover="1" title="Descer" aria-label="Descer">↓</button>
+        <button type="button" class="btn icone" data-tirar title="Excluir" aria-label="Excluir">🗑</button>
+      </li>`;
+    };
+    const removidos = [];
+    abrirModal("Processos", `
+      <p class="nota-modal cheio">Etapas que um projeto pode ter. Renomeie direto no campo, mude a ordem com as setas e adicione o que aparecer de diferente. Renomear não muda a data de entrada dos projetos no processo.</p>
+      <ul class="lista-proc cheio" id="lista-proc">${estado.processos.map(linha).join("")}</ul>
+      <div class="add-proc cheio">
+        <input id="novo-proc" placeholder="Novo processo, ex: Aguardando vistoria da prefeitura" aria-label="Novo processo" />
+        <button type="button" class="btn" id="add-proc">+ Adicionar</button>
+      </div>`,
+      async () => {
+        const linhas = [...$("#lista-proc").children];
+        const nomes = linhas.map((li) => li.querySelector("input").value.trim());
+        if (nomes.some((n) => !n)) { toast("Dê um nome a todos os processos (ou exclua o que estiver vazio)."); return false; }
+        const rep = nomes.find((n, i) => nomes.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
+        if (rep) { toast(`"${rep}" aparece duas vezes na lista.`); return false; }
+        return tentar(async () => {
+          for (const id of removidos) await api.excluir("processos", id);
+          for (const [i, li] of linhas.entries()) {
+            const id = li.dataset.id, nome = nomes[i], ordem = (i + 1) * 10;
+            const antes = estado.processos.find((x) => x.id === id);
+            if (!id) await api.salvar("processos", { nome, ordem });
+            else if (antes && (antes.nome !== nome || antes.ordem !== ordem)) await api.salvar("processos", { id, nome, ordem });
+          }
+        }, "Lista de processos salva");
+      });
+    const lista = $("#lista-proc"), novo = $("#novo-proc");
+    lista.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const li = b.closest("li");
+      if (b.dataset.mover) {
+        const viz = b.dataset.mover === "-1" ? li.previousElementSibling : li.nextElementSibling;
+        if (viz) (b.dataset.mover === "-1" ? viz.before(li) : viz.after(li));
+        b.focus();
+      } else if ("tirar" in b.dataset) {
+        const n = Number(li.dataset.usos), nome = li.querySelector("input").value.trim();
+        if (n && !confirm(`"${nome}" é o processo atual de ${n} projeto${n > 1 ? "s" : ""}. Eles vão ficar sem processo definido. Excluir mesmo assim?`)) return;
+        if (li.dataset.id) removidos.push(li.dataset.id);
+        li.remove();
+      }
+    });
+    const adicionar = () => {
+      const nome = novo.value.trim(); if (!nome) { novo.focus(); return; }
+      lista.insertAdjacentHTML("beforeend", linha({ nome }));
+      novo.value = ""; novo.focus();
+    };
+    $("#add-proc").onclick = adicionar;
+    novo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); adicionar(); } });
   }
 
   function editarRegistro(r = {}) {
@@ -663,6 +831,7 @@
     canal = sb.channel("hud")
       .on("postgres_changes", { event: "*", schema: "public", table: "registros" }, () => { clearTimeout(t); t = setTimeout(recarregar, 400); })
       .on("postgres_changes", { event: "*", schema: "public", table: "projetos" }, () => { clearTimeout(t); t = setTimeout(recarregar, 400); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "processos" }, () => { clearTimeout(t); t = setTimeout(recarregar, 400); })
       .subscribe((s) => { $("#ao-vivo").hidden = s !== "SUBSCRIBED"; });
   }
 

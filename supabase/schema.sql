@@ -63,6 +63,36 @@ create index if not exists registros_projeto_idx on public.registros(projeto_id)
 create index if not exists registros_prevista_idx on public.registros(data_prevista);
 
 -- ---------------------------------------------------------------------
+-- Processos: em que etapa o projeto está (lista editável pela HUD e
+-- pelo WhatsApp). Cada projeto aponta para o seu processo atual.
+-- ---------------------------------------------------------------------
+create table if not exists public.processos (
+  id          uuid primary key default gen_random_uuid(),
+  nome        text not null unique,
+  ordem       integer not null default 1000,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+insert into public.processos (nome, ordem) values
+  ('Levantamento e visita técnica',            10),
+  ('Projeto em elaboração',                     20),
+  ('Aguardando aprovação do cliente',           30),
+  ('Aguardando aprovação da concessionária',    40),
+  ('Compra de material inicial',                50),
+  ('Aguardando chegada de material',            60),
+  ('Execução em andamento',                     70),
+  ('Compra de material complementar',           80),
+  ('Aguardando liberação por terceiro',         90),
+  ('Testes e comissionamento',                 100),
+  ('Entrega ao cliente',                       110)
+on conflict (nome) do nothing;
+
+alter table public.projetos add column if not exists processo_id uuid
+  references public.processos(id) on delete set null;
+alter table public.projetos add column if not exists processo_desde timestamptz;  -- desde quando está no processo
+
+-- ---------------------------------------------------------------------
 -- Histórico da conversa no WhatsApp (memória curta do agente)
 -- ---------------------------------------------------------------------
 create table if not exists public.mensagens (
@@ -98,12 +128,34 @@ drop trigger if exists registros_updated on public.registros;
 create trigger registros_updated before update on public.registros
   for each row execute function public.tocar_updated_at();
 
+drop trigger if exists processos_updated on public.processos;
+create trigger processos_updated before update on public.processos
+  for each row execute function public.tocar_updated_at();
+
+-- "desde" muda sozinho quando o processo do projeto muda (renomear o processo não muda)
+create or replace function public.marcar_processo_desde() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.processo_id is not null then new.processo_desde := coalesce(new.processo_desde, now()); end if;
+  elsif new.processo_id is distinct from old.processo_id then
+    new.processo_desde := case when new.processo_id is null then null else now() end;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists projetos_processo on public.projetos;
+create trigger projetos_processo before insert or update on public.projetos
+  for each row execute function public.marcar_processo_desde();
+
 -- ---------------------------------------------------------------------
 -- Visão resumida usada nos cards da HUD
 -- ---------------------------------------------------------------------
-create or replace view public.projetos_resumo with (security_invoker = true) as
+drop view if exists public.projetos_resumo;  -- recriada (p.* ganhou colunas)
+create view public.projetos_resumo with (security_invoker = true) as
 select
   p.*,
+  pr.nome                           as processo,
   coalesce(a.total_registros, 0)    as total_registros,
   coalesce(a.total_gasto, 0)        as total_gasto,
   coalesce(a.total_tarefas, 0)      as total_tarefas,
@@ -114,6 +166,7 @@ select
   prox.titulo                       as proximo_titulo,
   prox.data_prevista                as proxima_data
 from public.projetos p
+left join public.processos pr on pr.id = p.processo_id
 left join lateral (
   select
     count(*)                                                                    as total_registros,
@@ -146,6 +199,11 @@ alter table public.projetos       enable row level security;
 alter table public.registros      enable row level security;
 alter table public.mensagens      enable row level security;
 alter table public.wa_processadas enable row level security;
+alter table public.processos      enable row level security;
+
+drop policy if exists "logado_tudo_processos" on public.processos;
+create policy "logado_tudo_processos" on public.processos
+  for all to authenticated using (true) with check (true);
 
 drop policy if exists "logado_tudo_projetos" on public.projetos;
 create policy "logado_tudo_projetos" on public.projetos
@@ -170,6 +228,10 @@ begin
   end;
   begin
     alter publication supabase_realtime add table public.registros;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.processos;
   exception when duplicate_object then null;
   end;
 end $$;
