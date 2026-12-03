@@ -277,18 +277,24 @@ const semCuringa = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 async function nomesProcessos() {
   return (ok(await db.from("processos").select("nome").order("ordem").order("nome")) ?? []).map((p) => p.nome);
 }
-async function acharProcesso(nome: unknown, obrigatorio = false) {
+type Processo = { id: string; nome: string };
+// processo com esse nome (sem diferenciar maiúsculas) ou null
+async function acharProcesso(nome: unknown): Promise<Processo | null> {
   const termo = String(nome ?? "").trim();
   if (!termo) throw new Error("Informe o nome do processo.");
-  const achado = ok(await db.from("processos").select("id,nome").ilike("nome", semCuringa(termo)).limit(1))?.[0] ?? null;
-  if (!achado && obrigatorio) {
-    throw new Error(`Processo "${termo}" não encontrado. Processos existentes: ${(await nomesProcessos()).join(", ") || "nenhum"}.`);
-  }
-  return achado;
+  return ok(await db.from("processos").select("id,nome").ilike("nome", semCuringa(termo)).limit(1))?.[0] ?? null;
 }
-async function criarProcesso(nome: string) {
+// igual, mas o processo tem que existir
+async function processoExistente(nome: unknown): Promise<Processo> {
+  const achado = await acharProcesso(nome);
+  if (achado) return achado;
+  throw new Error(`Processo "${String(nome).trim()}" não encontrado. Processos existentes: ${(await nomesProcessos()).join(", ") || "nenhum"}.`);
+}
+async function criarProcesso(nome: string): Promise<Processo> {
   const ult = ok(await db.from("processos").select("ordem").order("ordem", { ascending: false }).limit(1));
-  return ok(await db.from("processos").insert({ nome, ordem: (ult?.[0]?.ordem ?? 0) + 10 }).select("id,nome").single());
+  const novo = ok(await db.from("processos").insert({ nome, ordem: (ult?.[0]?.ordem ?? 0) + 10 }).select("id,nome").single());
+  if (!novo) throw new Error(`Não consegui criar o processo "${nome}".`);
+  return novo;
 }
 // nome do processo → id: o existente (sem diferenciar maiúsculas) ou um novo no fim da lista; "nenhum" = sem processo
 async function processoId(nome: unknown): Promise<string | null> {
@@ -314,6 +320,7 @@ async function executar(nome: string, a: Args): Promise<unknown> {
     }
     case "criar_projeto": {
       const novo = ok(await db.from("projetos").insert(await camposProj(a)).select("id").single());
+      if (!novo) throw new Error("Não consegui criar o projeto.");
       return await projetoCompleto(novo.id);
     }
     case "atualizar_projeto": {
@@ -335,7 +342,7 @@ async function executar(nome: string, a: Args): Promise<unknown> {
         if (await acharProcesso(nome)) throw new Error(`O processo "${nome}" já existe.`);
         return { criado: (await criarProcesso(nome)).nome };
       }
-      const pr = await acharProcesso(nome, true);
+      const pr = await processoExistente(nome);
       if (a.acao === "renomear") {
         const novo = String(a.novo_nome ?? "").trim();
         if (!novo) throw new Error("Informe o novo nome do processo.");
