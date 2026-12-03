@@ -145,6 +145,8 @@ Fale naturalmente. Alguns exemplos:
 ## Portal e teste local
 
 - **Portal:** `docs/portal/` é a página de entrada que leva ao Elettra App (`app.elettraapp.com`) ou ao Elettra Projetos. No ar em https://viniciusmorsch-eng.github.io/agente-projetos/portal/.
+- **Site da Elettra:** `docs/site/` é o site institucional (foco no Elettra App, Elettra como empresa de engenharia e software). No ar em https://viniciusmorsch-eng.github.io/agente-projetos/site/. Os botões de contato só aparecem depois de preencher `CONTATO` (e-mail e WhatsApp) no fim de `docs/site/index.html`.
+- **Imagens do site:** `local\imagens\cena.html` monta a cena 3D (three.js) com os carros do catálogo `elettra-veiculos` e `local\imagens\gerar.ps1` gera as vistas em PNG com o Edge sem janela (`.\local\imagens\gerar.ps1 -Vistas dia,noite`). Converta para JPG antes de pôr em `docs/site/img/`. Os modelos de carro são CC BY 4.0: mantenha os créditos abaixo da galeria.
 - **Servidor local** (para testar layout e funções antes de publicar): dê dois cliques em `local\iniciar.cmd`, ou rode no PowerShell, na pasta do projeto:
 
   ```powershell

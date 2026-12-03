@@ -54,6 +54,7 @@ if ($Real) { Write-Host "  Modo:    BANCO REAL (o que voce criar ou apagar vale 
 else       { Write-Host "  Modo:    demonstracao (dados de exemplo, so neste navegador)" -ForegroundColor Cyan }
 Write-Host ""
 Write-Host "  Portal:  $base/portal/"
+Write-Host "  Site:    $base/site/"
 Write-Host "  HUD:     $base/"
 Write-Host ""
 Write-Host "  Ctrl+C para parar." -ForegroundColor DarkGray
