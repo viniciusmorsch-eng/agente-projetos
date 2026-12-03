@@ -132,6 +132,8 @@ Fale naturalmente. Alguns exemplos:
 
 **Processo atual:** cada projeto mostra em que etapa está (ex.: compra de material inicial, aguardando chegada de material, aguardando liberação por terceiro, compra de material complementar). Toda resposta do agente sobre um projeto traz a linha `Processo atual: …` com a data em que ele entrou nessa etapa. A lista é editável: pelo WhatsApp, na HUD pelo botão **Processos** (renomear, mudar a ordem, excluir, adicionar) ou escolhendo **Outro…** no seletor do projeto. Uma etapa nova citada no WhatsApp entra na lista sozinha.
 
+**Arquivos:** mande foto, PDF, planilha ou qualquer documento no WhatsApp (até 50 MB). Ele fica guardado no Supabase Storage e anexado a um registro do projeto. Use a legenda para dizer o que é, ex.: `NF do cabeamento do BESS, lança como compra`. O agente lê fotos, PDFs e arquivos de texto: de uma nota fiscal ou orçamento ele tira valor, fornecedor e data e, se a legenda não disser o que lançar, confirma com você antes de gravar. Word, Excel e outros formatos são guardados, mas o agente não lê o conteúdo. Para pedir de volta: `me manda a NF do cabo do BESS`.
+
 **Tipos de registro:** compra, serviço, despesa, entrega, tarefa, lembrete, marco, reunião, problema, documento, contato, nota.
 **Etiquetas:** urgente, importante, aguardando (vazio = normal).
 **Status:** pendente, em andamento, concluído, atrasado, cancelado. Itens com prazo vencido aparecem como atrasados automaticamente.
@@ -143,6 +145,7 @@ Fale naturalmente. Alguns exemplos:
 - **Tarefas e lembretes (na Central):** lista de tudo que está em aberto em todos os projetos, com filtros (urgentes, importantes, aguardando, atrasados, próximos 7 dias, últimos lançamentos). Botões **+ Tarefa**, **+ Lembrete** e **+ Lançamento**; ✓ conclui o item e ✎ altera qualquer item já lançado.
 - **Atualização de dezembro/2026:** para usar lembretes e etiquetas num banco criado antes, rode uma vez [`supabase/atualizacao-lembretes.sql`](supabase/atualizacao-lembretes.sql) no SQL Editor.
 - **Processo atual:** o card mostra o processo de cada projeto; na tela do projeto, troque pelo seletor ao lado de "Processo atual". Num banco criado antes, rode uma vez [`supabase/atualizacao-processos.sql`](supabase/atualizacao-processos.sql) no SQL Editor (antes disso a HUD funciona, só sem os processos).
+- **Anexos:** os arquivos de cada registro aparecem embaixo da descrição; clique para abrir (fotos e PDFs abrem no navegador, os demais baixam). No formulário do registro, **📎 Anexar arquivos** envia novos e **×** remove. Num banco criado antes, rode uma vez [`supabase/atualizacao-anexos.sql`](supabase/atualizacao-anexos.sql) no SQL Editor: ele cria a pasta privada `anexos` no Storage.
 - **Projeto:** clique no card → todos os registros com filtro por tipo e busca, troca rápida de status, edição/exclusão, prazos e pendências, custos por categoria. Editar e excluir o projeto também.
 - **Tempo real:** o que o agente grava pelo WhatsApp aparece na HUD sozinho (indicador "● ao vivo").
 - Os dados também podem ser editados direto no Supabase em **Table Editor**.

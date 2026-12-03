@@ -180,7 +180,33 @@
       const { data, error } = await q.select().single(); if (error) throw error;
       return data;
     },
+    // envia um arquivo para a pasta "anexos" e devolve o item da lista de anexos do registro
+    async enviarArquivo(arquivo) {
+      const nome = arquivo.name, tipo = arquivo.type || "application/octet-stream";
+      if (DEMO) {
+        if (arquivo.size > 1024 * 1024) throw new Error(`"${nome}": no modo demonstração o limite é 1 MB por arquivo.`);
+        const url = await new Promise((ok, erro) => {
+          const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => erro(fr.error); fr.readAsDataURL(arquivo);
+        });
+        return { caminho: `demo/${uid()}`, nome, tipo, tamanho: arquivo.size, url };
+      }
+      if (arquivo.size > LIMITE_ARQUIVO) throw new Error(`"${nome}" passa de 50 MB, o limite para anexos.`);
+      const caminho = `hud/${new Date().toISOString().slice(0, 7)}/${uid().slice(0, 8)}-${nomeSeguro(nome)}`;
+      const { error } = await sb.storage.from("anexos").upload(caminho, arquivo, { contentType: tipo });
+      if (error) throw new Error(/bucket not found/i.test(error.message) ? "Pasta de anexos não existe: rode supabase/atualizacao-anexos.sql" : error.message);
+      return { caminho, nome, tipo, tamanho: arquivo.size };
+    },
+    async apagarArquivos(caminhos) {
+      caminhos = caminhos.filter((c) => !c.startsWith("demo/"));
+      if (DEMO || !caminhos.length) return;
+      const { error } = await sb.storage.from("anexos").remove(caminhos);
+      if (error) console.warn("Arquivos não apagados do Storage:", error.message);
+    },
     async excluir(tabela, id) {
+      // arquivos anexados aos registros que vão sumir
+      const regs = tabela === "registros" ? estado.registros.filter((r) => r.id === id)
+        : tabela === "projetos" ? estado.registros.filter((r) => r.projeto_id === id) : [];
+      const arquivos = regs.flatMap((r) => (r.anexos || []).map((a) => a.caminho));
       if (DEMO) {
         const d = demo.ler(); d[tabela] = d[tabela].filter((x) => x.id !== id);
         if (tabela === "projetos") d.registros = d.registros.filter((x) => x.projeto_id !== id);
@@ -188,8 +214,42 @@
         demo.gravar(d); return;
       }
       const { error } = await sb.from(tabela).delete().eq("id", id); if (error) throw error;
+      await this.apagarArquivos(arquivos);
     },
   };
+
+  // ------------------------------------------------------------------
+  // Anexos (fotos, PDFs, documentos)
+  // ------------------------------------------------------------------
+  const LIMITE_ARQUIVO = 50 * 1024 * 1024;
+  const nomeSeguro = (nome) => {
+    const i = nome.lastIndexOf("."), ext = i > 0 ? nome.slice(i) : "", base = i > 0 ? nome.slice(0, i) : nome;
+    const limpa = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    return (limpa(base).slice(0, 70) || "arquivo") + limpa(ext);
+  };
+  const tamanhoArq = (n) => (!n ? "" : n >= 1048576 ? `${(n / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const iconeArq = (tipo = "") => (tipo.startsWith("image/") ? "🖼" : tipo === "application/pdf" ? "📄" : "📎");
+  const anexosDe = (r) => (Array.isArray(r.anexos) ? r.anexos : []);
+  const botaoAnexo = (a, chave) =>
+    `<button type="button" class="anexo" data-anexo="${chave}" title="Abrir ${esc(a.nome)}${a.tamanho ? ` · ${tamanhoArq(a.tamanho)}` : ""}"><i aria-hidden="true">${iconeArq(a.tipo)}</i><span>${esc(a.nome)}</span></button>`;
+
+  // abre numa aba nova (fotos e PDFs aparecem no navegador; os demais baixam com o nome original)
+  async function abrirAnexo(a) {
+    const aba = window.open("", "_blank");
+    try {
+      let url;
+      if (a.url) url = URL.createObjectURL(await (await fetch(a.url)).blob()); // demonstração
+      else {
+        const ver = /^image\/|^application\/pdf$|^text\/plain$/.test(a.tipo || "");
+        const { data, error } = await sb.storage.from("anexos").createSignedUrl(a.caminho, 600, ver ? undefined : { download: a.nome });
+        if (error) throw error;
+        url = data.signedUrl;
+      }
+      if (aba) aba.location.href = url; else location.href = url;
+    } catch (e) {
+      aba?.close(); console.error(e); toast("Não consegui abrir o arquivo: " + (e.message || e));
+    }
+  }
 
   // ------------------------------------------------------------------
   // Estado
@@ -403,6 +463,7 @@
       noProjeto ? "" : nomeTipo,
       r.fornecedor ? esc(r.fornecedor) : "",
       r.valor != null ? moeda(r.valor) : "",
+      anexosDe(r).length ? `📎 ${anexosDe(r).length}` : "",
       !aberto ? STATUS_REG[r.status] || r.status : "",
     ].filter(Boolean).join(" · ");
     return `
@@ -456,6 +517,10 @@
   function ligarAcoesRegistro() {
     const achar = (id) => estado.registros.find((r) => r.id === id);
     app.querySelectorAll("[data-editar]").forEach((b) => b.addEventListener("click", () => editarRegistro(achar(b.dataset.editar))));
+    app.querySelectorAll("[data-anexo]").forEach((b) => b.addEventListener("click", () => {
+      const [id, i] = b.dataset.anexo.split(":"); const a = anexosDe(achar(id) || {})[Number(i)];
+      if (a) abrirAnexo(a);
+    }));
     app.querySelectorAll("[data-concluir]").forEach((b) => b.addEventListener("click", async () => {
       b.disabled = true;
       await tentar(() => api.salvar("registros", { id: b.dataset.concluir, status: "concluido" }), "Concluído ✓");
@@ -531,7 +596,7 @@
     const termo = estado.buscaReg.toLowerCase();
     const regs = base.filter((r) => {
       if (estado.filtroTipo === "abertos" ? !ABERTOS.includes(r.status) : estado.filtroTipo !== "todos" && r.tipo !== estado.filtroTipo) return false;
-      return !termo || `${r.titulo} ${r.descricao || ""} ${r.observacao || ""} ${r.fornecedor || ""} ${JSON.stringify(r.dados || {})}`.toLowerCase().includes(termo);
+      return !termo || `${r.titulo} ${r.descricao || ""} ${r.observacao || ""} ${r.fornecedor || ""} ${JSON.stringify(r.dados || {})} ${anexosDe(r).map((a) => a.nome).join(" ")}`.toLowerCase().includes(termo);
     }).sort((a, b) => (b.data_evento || "").localeCompare(a.data_evento || "") || (b.created_at || "").localeCompare(a.created_at || ""));
 
     const custoPorTipo = TIPOS_CUSTO.map((t) => [t, s.regs.filter((r) => r.tipo === t && r.status !== "cancelado").reduce((a, r) => a + Number(r.valor || 0), 0)]);
@@ -638,6 +703,7 @@
         ${r.descricao ? `<div class="reg-desc">${esc(r.descricao)}</div>` : ""}
         ${r.observacao ? `<div class="reg-obs"><b>Obs.:</b> ${esc(r.observacao)}</div>` : ""}
         ${extras ? `<div class="extras">${extras}</div>` : ""}
+        ${anexosDe(r).length ? `<div class="anexos">${anexosDe(r).map((a, i) => botaoAnexo(a, `${r.id}:${i}`)).join("")}</div>` : ""}
         <div class="origem">via ${r.origem === "whatsapp" ? "WhatsApp" : "HUD"}</div>
       </td>
       <td class="num">${r.valor != null ? moeda(r.valor) : "<span class='fraco'>—</span>"}</td>
@@ -832,7 +898,12 @@
       <span class="so-lancamento"></span>
       ${campo("Descrição", txt("descricao", r.descricao), true)}
       ${campo("Observação", `<textarea name="observacao" placeholder="Anotações, combinados, pendências…">${esc(r.observacao ?? "")}</textarea>`, true)}
-      ${campo("Campos extras (um por linha, “chave: valor”)", `<textarea name="dados" placeholder="quantidade: 2.000 m\nNF: 12345">${esc(dadosTxt)}</textarea>`, true, "so-lancamento")}`,
+      ${campo("Campos extras (um por linha, “chave: valor”)", `<textarea name="dados" placeholder="quantidade: 2.000 m\nNF: 12345">${esc(dadosTxt)}</textarea>`, true, "so-lancamento")}
+      <div class="campo cheio bloco-anexos">
+        <span>Anexos</span>
+        <ul class="lista-anexos" id="lista-anexos"></ul>
+        <label class="btn anexar">📎 Anexar arquivos<input type="file" id="arquivos" multiple /></label>
+      </div>`,
       async (f) => {
         const dados = {};
         String(f.get("dados") || "").split("\n").forEach((l) => {
@@ -842,7 +913,20 @@
         const observacao = vazioNulo(f.get("observacao"));
         estado.ultimoProjeto = f.get("projeto_id");
         const tipoSalvo = f.get("tipo");
-        return tentar(() => api.salvar("registros", {
+        // arquivos: os que saíram da lista são apagados depois de salvar; os novos sobem antes
+        const removidos = anexosDe(r).filter((a) => !mantidos.includes(a)).map((a) => a.caminho);
+        return tentar(async () => {
+          const enviados = [];
+          for (const arq of novos) enviados.push(await api.enviarArquivo(arq));
+          try {
+            await salvarRegistro(enviados.length || removidos.length ? { anexos: [...mantidos, ...enviados] } : {});
+          } catch (e) {
+            await api.apagarArquivos(enviados.map((a) => a.caminho)); throw e;
+          }
+          await api.apagarArquivos(removidos);
+        }, r.id ? "Alterações salvas" : `Adicionado: ${f.get("titulo").trim()}`);
+
+        function salvarRegistro(extra) { return api.salvar("registros", {
           ...(r.id ? { id: r.id } : { origem: "hud" }),
           projeto_id: f.get("projeto_id"), tipo: tipoSalvo, status: f.get("status"),
           titulo: f.get("titulo").trim(), valor: numero(f.get("valor")), fornecedor: vazioNulo(f.get("fornecedor")),
@@ -851,8 +935,30 @@
           // só envia a etiqueta quando usada (funciona mesmo antes de rodar a atualização do banco)
           ...(etiqueta || r.etiqueta ? { etiqueta } : {}),
           ...(observacao || r.observacao ? { observacao } : {}),
-        }), r.id ? "Alterações salvas" : `Adicionado: ${f.get("titulo").trim()}`);
+          ...extra,
+        }); }
       });
+    // lista de anexos do formulário: os que já estão no registro + os escolhidos agora
+    const mantidos = [...anexosDe(r)], novos = [];
+    const listaAnexos = $("#lista-anexos");
+    const desenharAnexos = () => {
+      listaAnexos.innerHTML = [
+        ...mantidos.map((a, i) => `<li>${botaoAnexo(a, `m:${i}`)}<small>${tamanhoArq(a.tamanho)}</small><button type="button" class="btn icone" data-tirar-anexo="m:${i}" title="Remover" aria-label="Remover ${esc(a.nome)}">×</button></li>`),
+        ...novos.map((f, i) => `<li class="novo"><span class="anexo"><i aria-hidden="true">${iconeArq(f.type)}</i><span>${esc(f.name)}</span></span><small>${tamanhoArq(f.size)} · novo</small><button type="button" class="btn icone" data-tirar-anexo="n:${i}" title="Remover" aria-label="Remover ${esc(f.name)}">×</button></li>`),
+      ].join("") || `<li class="vazio-anexos">Nenhum arquivo.</li>`;
+    };
+    desenharAnexos();
+    listaAnexos.addEventListener("click", (e) => {
+      const tirar = e.target.closest("[data-tirar-anexo]"), abrir = e.target.closest("[data-anexo]");
+      if (tirar) { const [q, i] = tirar.dataset.tirarAnexo.split(":"); (q === "m" ? mantidos : novos).splice(Number(i), 1); desenharAnexos(); }
+      else if (abrir) abrirAnexo(mantidos[Number(abrir.dataset.anexo.split(":")[1])]);
+    });
+    $("#arquivos").addEventListener("change", (e) => {
+      for (const arq of e.target.files) {
+        if (arq.size > LIMITE_ARQUIVO) toast(`"${arq.name}" passa de 50 MB, o limite para anexos.`); else novos.push(arq);
+      }
+      e.target.value = ""; desenharAnexos();
+    });
     const corpo = $("#modal-corpo");
     corpo.dataset.tipo = tipo;
     corpo.querySelector('select[name="tipo"]').addEventListener("change", (e) => {

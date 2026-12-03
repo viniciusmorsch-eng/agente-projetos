@@ -59,6 +59,9 @@ alter table public.registros drop constraint if exists registros_etiqueta_check;
 alter table public.registros add constraint registros_etiqueta_check
   check (etiqueta in ('urgente','importante','aguardando'));
 
+-- Anexos (fotos, PDFs, documentos): [{caminho, nome, tipo, tamanho}]; os arquivos ficam no Storage, pasta "anexos"
+alter table public.registros add column if not exists anexos jsonb not null default '[]'::jsonb;
+
 create index if not exists registros_projeto_idx on public.registros(projeto_id);
 create index if not exists registros_prevista_idx on public.registros(data_prevista);
 
@@ -216,6 +219,21 @@ create policy "logado_tudo_registros" on public.registros
 drop policy if exists "logado_le_mensagens" on public.mensagens;
 create policy "logado_le_mensagens" on public.mensagens
   for select to authenticated using (true);
+
+-- Arquivos anexados: pasta privada no Storage, só para quem está logado
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('anexos', 'anexos', false, 52428800)
+on conflict (id) do nothing;
+
+drop policy if exists "anexos_logado_ler" on storage.objects;
+create policy "anexos_logado_ler" on storage.objects
+  for select to authenticated using (bucket_id = 'anexos');
+drop policy if exists "anexos_logado_enviar" on storage.objects;
+create policy "anexos_logado_enviar" on storage.objects
+  for insert to authenticated with check (bucket_id = 'anexos');
+drop policy if exists "anexos_logado_apagar" on storage.objects;
+create policy "anexos_logado_apagar" on storage.objects
+  for delete to authenticated using (bucket_id = 'anexos');
 
 -- ---------------------------------------------------------------------
 -- Tempo real: a HUD atualiza sozinha quando o agente grava algo

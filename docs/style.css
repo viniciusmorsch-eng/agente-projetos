@@ -396,3 +396,26 @@ dialog::backdrop { background: rgba(5, 21, 32, .75); backdrop-filter: blur(3px);
 .nome-confirma { color: var(--vermelho); user-select: all; }
 .btn.perigo-cheio { background: var(--vermelho); border-color: var(--vermelho); color: #2A0E11; font-weight: 700; border-radius: 12px; }
 .btn.perigo-cheio:hover { background: #F39595; border-color: #F39595; }
+
+/* ---------- Anexos (fotos, PDFs, documentos) ---------- */
+.anexos { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0 2px; }
+.anexo {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 260px; cursor: pointer;
+  font: 12px var(--f-b, inherit); color: var(--azul); background: rgba(111, 179, 230, .08);
+  border: 1px solid rgba(111, 179, 230, .28); border-radius: 7px; padding: 3px 8px;
+}
+.anexo:hover { background: rgba(111, 179, 230, .16); color: var(--texto); }
+.anexo i { font-style: normal; font-size: 12px; }
+.anexo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloco-anexos { display: grid; gap: 8px; font-size: 12px; color: var(--suave); }
+.bloco-anexos > span { font: 600 12px var(--f-h); color: var(--texto); }
+.lista-anexos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-anexos li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--linha); border-radius: 10px; background: var(--bg2); }
+.lista-anexos li .anexo { max-width: none; flex: 0 1 auto; min-width: 0; }
+.lista-anexos li.novo .anexo { color: var(--acento); border-color: rgba(0, 212, 154, .3); background: rgba(0, 212, 154, .07); cursor: default; }
+.lista-anexos li small { color: var(--fraco); font: 11px var(--mono); margin-left: auto; white-space: nowrap; }
+.lista-anexos li .btn.icone { padding: 2px 8px; }
+.lista-anexos .vazio-anexos { color: var(--fraco); border-style: dashed; background: transparent; }
+.btn.anexar { justify-self: start; cursor: pointer; position: relative; }
+.btn.anexar input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.btn.anexar:focus-within { outline: 2px solid var(--acento); outline-offset: 2px; }

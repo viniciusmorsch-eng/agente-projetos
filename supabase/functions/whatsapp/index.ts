@@ -70,6 +70,14 @@ Processo atual do projeto (em que etapa ele está):
 - Para criar, renomear ou excluir processos da lista, use "gerenciar_processo" (excluir só depois que o usuário confirmar).
 - Sempre que responder qualquer informação sobre um projeto específico, inclua logo abaixo do nome do projeto a linha "Processo atual: <processo>" e, se houver a data, " (desde dd/mm/aaaa)". Se o projeto não tiver processo, escreva "Processo atual: não definido". Ao listar vários projetos, ponha o processo atual de cada um na linha dele.
 
+Arquivos (fotos, PDFs, planilhas, documentos):
+- Quando a mensagem trouxer "[📎 Arquivo recebido: ... · anexo: <caminho>]", o arquivo já está guardado. Para ligá-lo a um registro, passe o caminho em "anexos" de "registrar" (registro novo) ou de "atualizar_registro" (registro existente; os anexos novos se somam aos que já existem).
+- O texto depois da linha do arquivo é a legenda e diz o que fazer. Se não der para saber o projeto pela legenda, pelo conteúdo ou pela conversa, pergunte só em qual projeto anexar.
+- Nota fiscal, orçamento, recibo ou comprovante: leia valor, fornecedor, data e número do documento. Se a legenda já disser o que lançar, registre direto (com o anexo). Senão, mostre em poucas linhas o que vai lançar (tipo, projeto, valor, fornecedor, data) e registre só depois que o usuário confirmar.
+- Foto ou documento sem valores (foto da obra, projeto, contrato, laudo): registre como "documento", com título curto que descreva o arquivo e o anexo.
+- Se o usuário pedir um arquivo ("me manda a NF do cabo"), encontre o registro (os registros trazem a lista "anexos") e use "enviar_anexo".
+- Nunca mostre o caminho do arquivo ao usuário: fale pelo nome. Se não for possível ler o conteúdo do arquivo, guarde mesmo assim e diga que só não deu para ler.
+
 Estilo da resposta (é WhatsApp):
 - Português do Brasil. Responda só o que foi perguntado, da forma mais curta possível.
 - Não acrescente observações, sugestões, avisos, autocorreções nem perguntas de acompanhamento. Só pergunte algo quando for impossível concluir o pedido sem a resposta.
@@ -92,6 +100,11 @@ const data = { type: "string", description: "Data no formato AAAA-MM-DD" };
 const processo = {
   type: "string",
   description: "Processo atual (etapa) do projeto: nome de um item de listar_processos; um nome novo entra na lista. \"nenhum\" remove.",
+};
+const anexos = {
+  type: "array",
+  items: { type: "string" },
+  description: "Caminhos dos arquivos recebidos (o que vem depois de \"anexo:\" na mensagem) para anexar ao registro",
 };
 
 const tools: Anthropic.Beta.BetaTool[] = [
@@ -177,6 +190,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         etiqueta,
         observacao: { type: "string", description: "Observação livre (anotações, combinados)" },
         dados: { type: "object", description: "Campos extras livres (quantidade, NF, pagamento, contato...)" },
+        anexos,
       },
       required: ["projeto", "tipo", "titulo"],
     },
@@ -224,13 +238,23 @@ const tools: Anthropic.Beta.BetaTool[] = [
         etiqueta,
         observacao: { type: "string", description: "Observação livre (anotações, combinados)" },
         dados: { type: "object" },
+        anexos: { ...anexos, description: anexos.description + " (somam-se aos que o registro já tem)" },
       },
       required: ["id"],
     },
   },
   {
+    name: "enviar_anexo",
+    description: "Manda ao usuário, pelo WhatsApp, um arquivo anexado a um registro.",
+    input_schema: {
+      type: "object",
+      properties: { caminho: { type: "string", description: "Campo \"caminho\" do anexo, como está no registro" } },
+      required: ["caminho"],
+    },
+  },
+  {
     name: "excluir_registro",
-    description: "Exclui um registro pelo id. Só use depois que o usuário confirmar.",
+    description: "Exclui um registro pelo id (e os arquivos anexados a ele). Só use depois que o usuário confirmar.",
     input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
     cache_control: { type: "ephemeral" },
   },
@@ -310,7 +334,41 @@ async function camposProj(a: Args) {
 }
 const projetoCompleto = async (id: string) => ok(await db.from("projetos_resumo").select("*").eq("id", id).single());
 
-async function executar(nome: string, a: Args): Promise<unknown> {
+// ---- anexos (arquivos no Storage, pasta "anexos"; o registro guarda a lista) ----
+const BUCKET = "anexos";
+type Anexo = { caminho: string; nome: string; tipo: string; tamanho: number };
+// quem está conversando e os arquivos que chegaram nesta mensagem (caminho → nome original)
+type Contexto = { telefone: string; recebidos: Map<string, string> };
+
+// nome a partir do caminho ("whatsapp/2026-12/ab12cd34-NF-123.pdf" → "NF-123.pdf")
+const nomeDoCaminho = (c: string) => c.slice(c.lastIndexOf("/") + 1).replace(/^[0-9a-f]{8}-/, "");
+
+async function infoAnexos(caminhos: unknown, ctx: Contexto): Promise<Anexo[]> {
+  const lista = (Array.isArray(caminhos) ? caminhos : caminhos ? [caminhos] : []).map((c) => String(c).trim()).filter(Boolean);
+  const out: Anexo[] = [];
+  for (const caminho of lista) {
+    const i = caminho.lastIndexOf("/");
+    const arquivo = caminho.slice(i + 1);
+    const achados = ok(await db.storage.from(BUCKET).list(caminho.slice(0, Math.max(i, 0)), { search: arquivo, limit: 10 }));
+    const obj = achados?.find((o) => o.name === arquivo);
+    if (!obj) throw new Error(`Arquivo "${caminho}" não encontrado entre os anexos recebidos.`);
+    out.push({
+      caminho,
+      nome: ctx.recebidos.get(caminho) ?? nomeDoCaminho(caminho),
+      tipo: String(obj.metadata?.mimetype ?? ""),
+      tamanho: Number(obj.metadata?.size ?? 0),
+    });
+  }
+  return out;
+}
+
+// junta os anexos novos aos que o registro já tem (sem repetir)
+const somarAnexos = (atuais: unknown, novos: Anexo[]) => {
+  const lista = Array.isArray(atuais) ? (atuais as Anexo[]) : [];
+  return [...lista, ...novos.filter((n) => !lista.some((x) => x.caminho === n.caminho))];
+};
+
+async function executar(nome: string, a: Args, ctx: Contexto): Promise<unknown> {
   switch (nome) {
     case "listar_projetos": {
       let q = db.from("projetos_resumo").select(
@@ -359,7 +417,8 @@ async function executar(nome: string, a: Args): Promise<unknown> {
     }
     case "registrar": {
       const p = await acharProjeto(a.projeto);
-      const row = { ...camposReg(a), projeto_id: p.id, origem: "whatsapp" };
+      const row: Args = { ...camposReg(a), projeto_id: p.id, origem: "whatsapp" };
+      if (a.anexos) row.anexos = await infoAnexos(a.anexos, ctx);
       const salvo = ok(await db.from("registros").insert(row).select().single());
       return { projeto: p.nome, registro: salvo };
     }
@@ -390,11 +449,35 @@ async function executar(nome: string, a: Args): Promise<unknown> {
       );
       return { projeto: resumo, registros: regs };
     }
-    case "atualizar_registro":
-      return ok(await db.from("registros").update(camposReg(a)).eq("id", a.id as string).select().single());
-    case "excluir_registro":
+    case "atualizar_registro": {
+      const campos: Args = camposReg(a);
+      if (a.anexos) {
+        const atual = ok(await db.from("registros").select("anexos").eq("id", a.id as string).single());
+        campos.anexos = somarAnexos(atual?.anexos, await infoAnexos(a.anexos, ctx));
+      }
+      return ok(await db.from("registros").update(campos).eq("id", a.id as string).select().single());
+    }
+    case "enviar_anexo": {
+      const caminho = String(a.caminho ?? "").trim();
+      if (!caminho) throw new Error("Informe o caminho do anexo.");
+      const dono = ok(await db.from("registros").select("anexos").filter("anexos", "cs", JSON.stringify([{ caminho }])).limit(1));
+      const info = ((dono?.[0]?.anexos ?? []) as Anexo[]).find((x) => x.caminho === caminho);
+      const nomeArq = info?.nome ?? ctx.recebidos.get(caminho) ?? nomeDoCaminho(caminho);
+      const assinado = await db.storage.from(BUCKET).createSignedUrl(caminho, 600);
+      if (assinado.error || !assinado.data) throw new Error(`Arquivo não encontrado: ${assinado.error?.message ?? caminho}`);
+      await enviarArquivoWhatsApp(ctx.telefone, assinado.data.signedUrl, nomeArq, /^image\/(jpeg|png)$/.test(info?.tipo ?? ""));
+      return { enviado: nomeArq };
+    }
+    case "excluir_registro": {
+      const atual = ok(await db.from("registros").select("anexos").eq("id", a.id as string).maybeSingle());
       ok(await db.from("registros").delete().eq("id", a.id as string));
-      return { excluido: a.id };
+      const caminhos = ((atual?.anexos ?? []) as Anexo[]).map((x) => x.caminho);
+      if (caminhos.length) {
+        const rem = await db.storage.from(BUCKET).remove(caminhos);
+        if (rem.error) console.error("Registro excluído, mas os arquivos ficaram no Storage:", rem.error.message);
+      }
+      return { excluido: a.id, arquivos_apagados: caminhos.length };
+    }
     default:
       throw new Error(`Ferramenta desconhecida: ${nome}`);
   }
@@ -403,7 +486,12 @@ async function executar(nome: string, a: Args): Promise<unknown> {
 // ---------------------------------------------------------------------
 // Loop do agente
 // ---------------------------------------------------------------------
-async function responder(telefone: string, texto: string): Promise<string> {
+// arquivo: o conteúdo (foto, PDF, texto) para o Claude ler junto com a mensagem
+async function responder(
+  telefone: string, texto: string, arquivo: Anthropic.Beta.BetaContentBlockParam | null = null,
+  recebidos = new Map<string, string>(),
+): Promise<string> {
+  const ctx: Contexto = { telefone, recebidos };
   const hist = (ok(
     await db.from("mensagens").select("papel,conteudo").eq("telefone", telefone)
       .order("created_at", { ascending: false }).limit(HISTORICO),
@@ -423,7 +511,8 @@ async function responder(telefone: string, texto: string): Promise<string> {
   const hoje = new Date().toLocaleDateString("pt-BR", {
     timeZone: "America/Sao_Paulo", weekday: "long", year: "numeric", month: "2-digit", day: "2-digit",
   });
-  messages.push({ role: "user", content: `[Hoje é ${hoje}]\n${texto}` });
+  const pedido = `[Hoje é ${hoje}]\n${texto}`;
+  messages.push({ role: "user", content: arquivo ? [arquivo, { type: "text", text: pedido }] : pedido });
 
   for (let i = 0; i < 10; i++) {
     const resp = await claude.beta.messages.create({
@@ -451,7 +540,7 @@ async function responder(telefone: string, texto: string): Promise<string> {
     for (const b of resp.content) {
       if (b.type !== "tool_use") continue;
       try {
-        const r = await executar(b.name, (b.input ?? {}) as Args);
+        const r = await executar(b.name, (b.input ?? {}) as Args, ctx);
         const qtd = Array.isArray(r) ? `${r.length} itens` : "ok";
         console.log(`Ferramenta ${b.name} ${JSON.stringify(b.input ?? {})} → ${qtd}`);
         resultados.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(r) });
@@ -487,6 +576,76 @@ async function enviarWhatsApp(para: string, texto: string) {
   }
 }
 
+// manda um arquivo pelo link (a Meta baixa o arquivo do link assinado do Storage)
+async function enviarArquivoWhatsApp(para: string, link: string, nome: string, comoFoto: boolean) {
+  const midia = comoFoto ? { type: "image", image: { link } } : { type: "document", document: { link, filename: nome } };
+  const r = await fetch(`${GRAPH}/${env("WHATSAPP_PHONE_ID").replace(/\D/g, "")}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: telEnvio(para), ...midia }),
+  });
+  if (!r.ok) throw new Error(`O WhatsApp recusou o arquivo (${r.status}): ${await r.text()}`);
+}
+
+// ---- arquivos recebidos ----
+type MidiaWA = { id: string; mime_type?: string; filename?: string; caption?: string };
+type MsgWA = { id: string; from: string; type: string; text?: { body: string }; image?: MidiaWA; document?: MidiaWA };
+type Recebido = Anexo & { bytes: Uint8Array };
+
+const LIMITE_ARQUIVO = 50 * 1024 * 1024; // igual ao limite da pasta "anexos"
+const EXTENSAO: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+const semAcento = (s: string) =>
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+const tamanhoTexto = (n: number) =>
+  n >= 1048576 ? `${(n / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+// baixa a mídia da Meta e guarda no Storage
+async function guardarArquivo(msg: MsgWA): Promise<Recebido> {
+  const midia = (msg.type === "image" ? msg.image : msg.document)!;
+  const auth = { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}` };
+  const info = await fetch(`${GRAPH}/${midia.id}`, { headers: auth });
+  if (!info.ok) throw new Error(`A Meta não informou o endereço do arquivo (${info.status}): ${await info.text()}`);
+  const { url, mime_type, file_size } = await info.json();
+  if (Number(file_size) > LIMITE_ARQUIVO) throw new Error("grande");
+  const baixado = await fetch(url, { headers: auth });
+  if (!baixado.ok) throw new Error(`Falha ao baixar o arquivo da Meta (${baixado.status})`);
+  const bytes = new Uint8Array(await baixado.arrayBuffer());
+  if (bytes.length > LIMITE_ARQUIVO) throw new Error("grande");
+
+  const tipo = String(mime_type || midia.mime_type || "application/octet-stream").split(";")[0].trim();
+  const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })
+    .replace(/\//g, "-").replace(",", "").replace(":", "h");
+  const nome = midia.filename?.trim() || `Foto ${quando}.${EXTENSAO[tipo] ?? "jpg"}`;
+  const ext = nome.includes(".") ? nome.slice(nome.lastIndexOf(".")) : "";
+  const base = semAcento(ext ? nome.slice(0, -ext.length) : nome).slice(0, 70) || "arquivo";
+  const caminho = `whatsapp/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID().slice(0, 8)}-${base}${semAcento(ext)}`;
+
+  const up = await db.storage.from(BUCKET).upload(caminho, bytes, { contentType: tipo, upsert: false });
+  if (up.error) throw new Error("Erro ao guardar o arquivo no Storage: " + up.error.message);
+  return { caminho, nome, tipo, tamanho: bytes.length, bytes };
+}
+
+function base64(b: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+// conteúdo que o Claude consegue ler (foto, PDF, texto); null para os demais (Word, Excel, zip...)
+function paraClaude(a: Recebido): Anthropic.Beta.BetaContentBlockParam | null {
+  if (/^image\/(jpeg|png|gif|webp)$/.test(a.tipo) && a.tamanho <= 5 * 1024 * 1024) {
+    const media_type = a.tipo as "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+    return { type: "image", source: { type: "base64", media_type, data: base64(a.bytes) } };
+  }
+  if (a.tipo === "application/pdf" && a.tamanho <= 20 * 1024 * 1024) {
+    return { type: "document", title: a.nome, source: { type: "base64", media_type: "application/pdf", data: base64(a.bytes) } };
+  }
+  if (/^text\/|^application\/(csv|json|xml)$/.test(a.tipo) && a.tamanho <= 500_000) {
+    return { type: "document", title: a.nome, source: { type: "text", media_type: "text/plain", data: new TextDecoder().decode(a.bytes) } };
+  }
+  return null;
+}
+
 async function assinaturaValida(req: Request, corpo: string) {
   const secret = env("META_APP_SECRET");
   if (!secret) return true;
@@ -497,7 +656,7 @@ async function assinaturaValida(req: Request, corpo: string) {
   return hex === sig;
 }
 
-async function processar(msg: { id: string; from: string; type: string; text?: { body: string } }) {
+async function processar(msg: MsgWA) {
   // ignora mensagens repetidas (a Meta reenvia se demorar)
   const dup = await db.from("wa_processadas").insert({ wamid: msg.id });
   if (dup.error) {
@@ -515,19 +674,50 @@ async function processar(msg: { id: string; from: string; type: string; text?: {
     );
     return;
   }
-  if (msg.type !== "text" || !msg.text?.body) {
-    await enviarWhatsApp(tel, "Por enquanto eu só entendo mensagens de texto. 🙂");
+  let texto: string;
+  let leitura: Anthropic.Beta.BetaContentBlockParam | null = null;
+  const recebidos = new Map<string, string>();
+  if (msg.type === "text" && msg.text?.body) {
+    texto = msg.text.body.trim();
+  } else if ((msg.type === "image" && msg.image) || (msg.type === "document" && msg.document)) {
+    let arq: Recebido;
+    try {
+      arq = await guardarArquivo(msg);
+    } catch (e) {
+      console.error("Arquivo não guardado:", e instanceof Error ? e.message : String(e));
+      await enviarWhatsApp(tel, e instanceof Error && e.message === "grande"
+        ? "⚠️ Esse arquivo passa de 50 MB, o limite para anexos."
+        : "⚠️ Não consegui receber o arquivo. Tente mandar de novo.");
+      return;
+    }
+    console.log(`Arquivo guardado: ${arq.caminho} (${arq.tipo}, ${arq.tamanho} bytes)`);
+    recebidos.set(arq.caminho, arq.nome);
+    leitura = paraClaude(arq);
+    // esta linha fica no histórico: é por ela que o agente acha o arquivo nas próximas mensagens
+    texto = `[📎 Arquivo recebido: "${arq.nome}" (${arq.tipo || "tipo desconhecido"}, ${tamanhoTexto(arq.tamanho)}) · anexo: ${arq.caminho}` +
+      `${leitura ? "" : " · conteúdo não legível por aqui"}]` +
+      `\n${(msg.image ?? msg.document)?.caption?.trim() || "(sem legenda)"}`;
+  } else {
+    await enviarWhatsApp(tel, "Por enquanto eu entendo texto, fotos e documentos (PDF, planilhas...). Áudio e vídeo ainda não. 🙂");
     return;
   }
 
-  const texto = msg.text.body.trim();
   let resposta: string;
   try {
-    resposta = await responder(tel, texto);
+    resposta = await responder(tel, texto, leitura, recebidos);
     console.log("Claude respondeu", resposta.length, "caracteres");
   } catch (e) {
     console.error(e);
     resposta = "⚠️ Tive um erro ao processar. Tente de novo em instantes.";
+    // arquivo que a API não aceitou (PDF protegido, páginas demais...): tenta de novo só com o nome do arquivo
+    if (leitura) {
+      try {
+        texto = texto.replace(/\]\n/, " · não foi possível ler o conteúdo]\n");
+        resposta = await responder(tel, texto, null, recebidos);
+      } catch (e2) {
+        console.error(e2);
+      }
+    }
   }
   await db.from("mensagens").insert([
     { telefone: tel, papel: "user", conteudo: texto },
