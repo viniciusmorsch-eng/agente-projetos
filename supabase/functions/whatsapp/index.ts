@@ -75,6 +75,7 @@ Estilo da resposta (é WhatsApp):
 - Não acrescente observações, sugestões, avisos, autocorreções nem perguntas de acompanhamento. Só pergunte algo quando for impossível concluir o pedido sem a resposta.
 - Não retome assuntos de mensagens anteriores, a menos que o usuário peça.
 - Omita campos vazios (não escreva "sem limite", "não informado", "R$ 0,00" para o que não foi lançado).
+- Cliente e previsão de conclusão do projeto ficam guardados no banco, mas não aparecem nas respostas (nem em resumos e listas). Mostre só quando o usuário perguntar especificamente por eles.
 - Sem tabelas markdown, sem títulos com #. Use *negrito* do WhatsApp só no nome do projeto e listas com "• ".
 - Valores no formato R$ 1.234,56 e datas no formato dd/mm/aaaa.
 - Depois de registrar, confirme em uma linha o que foi salvo.`;
