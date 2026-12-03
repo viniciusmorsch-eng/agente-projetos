@@ -373,3 +373,26 @@ dialog::backdrop { background: rgba(5, 21, 32, .75); backdrop-filter: blur(3px);
 .painel-lembretes .pend-titulo .etq { margin-left: 0; }
 .painel-lembretes .pend-titulo > span:first-child + .etq { margin-left: 6px; }
 .painel-lembretes .pend-obs { white-space: normal; }
+
+/* botão "+ Novo ▾" (menu do que lançar no projeto) */
+.menu-novo { position: relative; }
+.menu-novo > summary { list-style: none; cursor: pointer; user-select: none; }
+.menu-novo > summary::-webkit-details-marker { display: none; }
+.menu-novo > summary .seta { display: inline-block; margin-left: 4px; font-size: 11px; transition: transform .15s; }
+.menu-novo[open] > summary .seta { transform: rotate(180deg); }
+.menu-novo .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 210px; padding: 6px; display: grid; gap: 2px;
+  background: var(--painel2); border: 1px solid var(--linha2); border-radius: 12px; box-shadow: var(--sombra); }
+.menu-novo .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--texto); font: 600 13.5px var(--f-h); text-align: left; cursor: pointer; }
+.menu-novo .menu button i { font-style: normal; width: 18px; text-align: center; }
+.menu-novo .menu button:hover, .menu-novo .menu button:focus-visible { background: var(--bg2); outline: none; }
+.menu-novo .menu button[data-novo="nota"] { border-top: 1px solid var(--linha); border-radius: 0 0 8px 8px; margin-top: 2px; padding-top: 11px; color: var(--suave); }
+
+/* exclusão do projeto: dentro de "Editar projeto", separada do resto */
+.zona-perigo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 4px; padding: 12px 14px; border: 1px solid rgba(238, 123, 123, .3); border-radius: 12px; background: rgba(238, 123, 123, .05); }
+.zona-perigo > div { flex: 1; min-width: 200px; display: grid; gap: 2px; font-size: 12.5px; color: var(--suave); }
+.zona-perigo b { color: var(--vermelho); font: 700 13px var(--f-h); }
+.aviso-perigo { margin: 0; padding: 12px 14px; border-left: 3px solid var(--vermelho); background: rgba(238, 123, 123, .07); border-radius: 0 10px 10px 0; font-size: 13.5px; line-height: 1.5; }
+.nome-confirma { color: var(--vermelho); user-select: all; }
+.btn.perigo-cheio { background: var(--vermelho); border-color: var(--vermelho); color: #2A0E11; font-weight: 700; border-radius: 12px; }
+.btn.perigo-cheio:hover { background: #F39595; border-color: #F39595; }

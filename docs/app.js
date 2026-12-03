@@ -344,9 +344,7 @@
       estado.filtroPend = b.dataset.pend; estado.verTodasPend = false; telaHub();
     }));
     $("#mais-pend")?.addEventListener("click", () => { estado.verTodasPend = !estado.verTodasPend; telaHub(); });
-    $("#nova-tarefa").onclick = () => novoItem("tarefa");
-    $("#novo-lembrete").onclick = () => novoItem("lembrete");
-    $("#novo-lancamento").onclick = () => novoItem("compra");
+    ligarMenuNovo("novo-hub-item", novoItem);
     ligarAcoesRegistro();
   }
 
@@ -386,9 +384,7 @@
           <h2>Tarefas e lembretes</h2>
           <div class="chips">${chips}</div>
           <div class="dir">
-            <button class="btn" id="nova-tarefa">+ Tarefa</button>
-            <button class="btn" id="novo-lembrete">+ Lembrete</button>
-            <button class="btn" id="novo-lancamento">+ Lançamento</button>
+            ${menuNovo("novo-hub-item", false)}
           </div>
         </header>
         ${total ? `<ul class="lista-pend">${lista.map(itemPend).join("")}</ul>` : `<div class="vazio">${vazio}</div>`}
@@ -431,8 +427,30 @@
     if (!estado.projetos.length) { toast("Crie um projeto primeiro."); return; }
     const ativo = estado.projetos.find((p) => p.status === "em_andamento" || p.status === "planejamento");
     const projeto_id = estado.projetos.some((p) => p.id === estado.ultimoProjeto) ? estado.ultimoProjeto : (ativo || estado.projetos[0]).id;
-    editarRegistro({ tipo, projeto_id, ...(tipo === "lembrete" ? { data_prevista: hojeISO() } : {}) });
+    editarRegistro({ projeto_id, ...novoRegistroDe(tipo) });
   }
+
+  // Botão "+ Novo ▾": um só botão para tudo que se lança num projeto (o mesmo na Central e no projeto)
+  const ITENS_NOVO = [["compra", "Compra"], ["servico", "Serviço"], ["despesa", "Despesa"], ["tarefa", "Tarefa"], ["lembrete", "Lembrete"], ["nota", "Outro registro…"]];
+  const novoRegistroDe = (tipo) => ({ tipo, ...(tipo === "lembrete" ? { data_prevista: hojeISO() } : {}) });
+  const menuNovo = (id, primario) => `
+    <details class="menu-novo" id="${id}">
+      <summary class="btn ${primario ? "primario" : ""}">+ Novo <span class="seta" aria-hidden="true">▾</span></summary>
+      <div class="menu" role="menu">
+        ${ITENS_NOVO.map(([t, n]) => `<button type="button" role="menuitem" data-novo="${t}"><i aria-hidden="true">${t === "nota" ? "＋" : TIPOS[t][1]}</i>${n}</button>`).join("")}
+      </div>
+    </details>`;
+  function ligarMenuNovo(id, abrir) {
+    const m = document.getElementById(id); if (!m) return;
+    m.addEventListener("click", (e) => { const b = e.target.closest("[data-novo]"); if (b) { m.open = false; abrir(b.dataset.novo); } });
+    m.addEventListener("toggle", () => { if (m.open) m.querySelector("[data-novo]").focus(); });
+  }
+  // fecha o menu aberto ao clicar fora ou apertar Esc
+  document.addEventListener("click", (e) => document.querySelectorAll("details.menu-novo[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll("details.menu-novo[open]").forEach((d) => { d.open = false; d.querySelector("summary").focus(); });
+  });
 
   // Editar, excluir, concluir e trocar status (usado no hub e na tela do projeto)
   function ligarAcoesRegistro() {
@@ -539,10 +557,7 @@
         </div>
         <div class="acoes">
           <button class="btn" id="editar-projeto">Editar projeto</button>
-          <button class="btn perigo" id="excluir-projeto">Excluir</button>
-          <button class="btn" id="tarefa-projeto">+ Tarefa</button>
-          <button class="btn" id="lembrete-projeto">+ Lembrete</button>
-          <button class="btn primario" id="novo-registro">+ Registro</button>
+          ${menuNovo("novo-projeto-item", true)}
         </div>
       </div>
       ${p.descricao ? `<p class="descricao">${esc(p.descricao)}</p>` : ""}
@@ -563,18 +578,17 @@
           <div class="tabela-wrap"><table>
             <thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor</th><th>Data</th><th>Prazo</th><th>Status</th><th></th></tr></thead>
             <tbody>${regs.map(linhaRegistro).join("")}</tbody>
-          </table></div>` : `<div class="vazio">Nenhum registro${base.length ? " neste filtro" : ". Mande uma mensagem pro agente no WhatsApp ou clique em “+ Registro”"}.</div>`}
+          </table></div>` : `<div class="vazio">Nenhum registro${base.length ? " neste filtro" : ". Mande uma mensagem pro agente no WhatsApp ou clique em “+ Novo”"}.</div>`}
         </section>
         <aside style="display:grid;gap:16px">
-          ${lembretes.length ? `
           <section class="painel painel-lembretes">
             <header><h2>🔔 Lembretes</h2><div class="dir"><button class="btn" id="lembrete-lateral">+ Lembrete</button></div></header>
             ${lembAbertos.length ? `<ul class="lista-pend">${lembAbertos.map((r) => itemPend(r, true)).join("")}</ul>`
-              : `<div class="vazio">Nenhum lembrete em aberto.</div>`}
+              : `<div class="vazio">${lembretes.length ? "Nenhum lembrete em aberto." : "Nenhum lembrete neste projeto."}</div>`}
             ${lembFechados.length ? `
               ${estado.verLembretesOk ? `<ul class="lista-pend">${lembFechados.map((r) => itemPend(r, true)).join("")}</ul>` : ""}
               <button class="mais-itens" id="ver-lembretes-ok">${estado.verLembretesOk ? "Ocultar concluídos" : `Ver concluídos (${lembFechados.length})`}</button>` : ""}
-          </section>` : ""}
+          </section>
           <section class="painel">
             <header><h2>Prazos e pendências</h2></header>
             ${prazos.length ? `<ul class="lista-prazos">${prazos.map((r) => `
@@ -593,12 +607,7 @@
       </div>`;
 
     $("#editar-projeto").onclick = () => editarProjeto(p);
-    $("#novo-registro").onclick = () => editarRegistro({ projeto_id: p.id });
-    $("#excluir-projeto").onclick = async () => {
-      if (!confirm(`Excluir o projeto "${p.nome}" e TODOS os ${s.regs.length} registros? Isso não pode ser desfeito.`)) return;
-      await tentar(() => api.excluir("projetos", p.id), "Projeto excluído");
-      location.hash = "#/";
-    };
+    ligarMenuNovo("novo-projeto-item", (tipo) => editarRegistro({ projeto_id: p.id, ...novoRegistroDe(tipo) }));
     app.querySelectorAll("[data-tipo]").forEach((b) => b.addEventListener("click", () => { estado.filtroTipo = b.dataset.tipo; telaProjeto(id); }));
     $("#busca-reg").addEventListener("input", (e) => {
       estado.buscaReg = e.target.value; const pos = e.target.selectionStart;
@@ -611,8 +620,6 @@
       await tentar(() => api.salvar("projetos", { id: p.id, processo_id: v || null }),
         v ? `Processo atual: ${estado.processos.find((x) => x.id === v)?.nome}` : "Processo removido");
     });
-    $("#tarefa-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "tarefa" });
-    $("#lembrete-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() });
     $("#lembrete-lateral")?.addEventListener("click", () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() }));
     $("#ver-lembretes-ok")?.addEventListener("click", () => { estado.verLembretesOk = !estado.verLembretesOk; telaProjeto(id); });
     ligarAcoesRegistro();
@@ -650,16 +657,20 @@
   const modal = $("#modal");
   modal.querySelectorAll("[data-fechar]").forEach((b) => b.addEventListener("click", () => modal.close()));
 
-  function abrirModal(titulo, html, aoSalvar) {
+  // opcoes: botao = texto do botão de confirmar (padrão "Salvar"); perigo = botão vermelho
+  function abrirModal(titulo, html, aoSalvar, opcoes = {}) {
     $("#modal-titulo").textContent = titulo;
     $("#modal-corpo").innerHTML = html;
-    const form = $("#modal-form");
+    const form = $("#modal-form"), enviar = form.querySelector('button[type="submit"]');
+    enviar.textContent = opcoes.botao || "Salvar";
+    enviar.classList.toggle("primario", !opcoes.perigo);
+    enviar.classList.toggle("perigo-cheio", !!opcoes.perigo);
     form.onsubmit = async (e) => {
       e.preventDefault();
       const ok = await aoSalvar(new FormData(form));
       if (ok !== false) modal.close();
     };
-    modal.showModal();
+    if (!modal.open) modal.showModal();
     modal.querySelector("input, select, textarea")?.focus();
   }
 
@@ -683,7 +694,12 @@
       ${campo("Previsão de conclusão", inp("data_previsao", p.data_previsao, "date"))}
       ${campo("Orçamento (R$)", inp("orcamento", numTexto(p.orcamento), "text", 'inputmode="decimal" placeholder="0,00"'))}
       <span></span>
-      ${campo("Descrição", txt("descricao", p.descricao), true)}`,
+      ${campo("Descrição", txt("descricao", p.descricao), true)}
+      ${p.id ? `
+      <div class="zona-perigo cheio">
+        <div><b>Excluir projeto</b><span>Apaga o projeto e todos os registros dele. Não dá para desfazer.</span></div>
+        <button type="button" class="btn perigo" id="excluir-projeto">Excluir projeto…</button>
+      </div>` : ""}`,
       async (f) => tentar(async () => {
         let processo = {};
         if (estado.comProcessos) {
@@ -698,6 +714,7 @@
           orcamento: numero(f.get("orcamento")), descricao: vazioNulo(f.get("descricao")),
         });
       }, p.id ? "Projeto atualizado" : "Projeto criado"));
+    $("#excluir-projeto")?.addEventListener("click", () => excluirProjeto(p));
     // "Outro…" mostra o campo para digitar o processo novo
     const selProc = $('#modal-corpo select[name="processo_id"]'), campoNovo = $("#modal-corpo .so-novo-proc");
     if (selProc) {
@@ -705,6 +722,21 @@
       selProc.addEventListener("change", () => { ver(); if (selProc.value === "__novo") campoNovo.querySelector("input").focus(); });
       ver();
     }
+  }
+
+  // Exclusão do projeto: só depois de digitar o nome dele
+  function excluirProjeto(p) {
+    const n = estado.registros.filter((r) => r.projeto_id === p.id).length;
+    const normal = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+    abrirModal("Excluir projeto", `
+      <p class="aviso-perigo cheio">Isso apaga <b>${esc(p.nome)}</b> e ${n ? `os <b>${n} registro${n > 1 ? "s" : ""}</b> dele (compras, tarefas, lembretes…)` : "o projeto inteiro"}. Não dá para desfazer.</p>
+      ${campo(`Para confirmar, digite o nome do projeto: <b class="nome-confirma">${esc(p.nome)}</b>`, inp("confirma", "", "text", 'autocomplete="off" spellcheck="false"'), true)}`,
+      async (f) => {
+        if (normal(f.get("confirma")) !== normal(p.nome)) { toast("O nome digitado não confere."); return false; }
+        const ok = await tentar(() => api.excluir("projetos", p.id), "Projeto excluído");
+        if (ok) location.hash = "#/";
+        return ok;
+      }, { botao: "Excluir definitivamente", perigo: true });
   }
 
   // Processo novo direto da tela do projeto: entra na lista e vira o processo atual
