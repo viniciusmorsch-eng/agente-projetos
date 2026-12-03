@@ -396,14 +396,16 @@
       </section>`;
   }
 
-  function itemPend(r) {
-    const p = estado.projetos.find((x) => x.id === r.projeto_id);
+  // noProjeto: item mostrado dentro do próprio projeto (sem o nome do projeto nem o tipo)
+  function itemPend(r, noProjeto = false) {
+    const p = noProjeto ? null : estado.projetos.find((x) => x.id === r.projeto_id);
     const [nomeTipo, icone] = TIPOS[r.tipo] || [r.tipo, "•"];
     const aberto = ABERTOS.includes(r.status);
     const atras = atrasado(r);
     const meta = [
       p ? `<a href="#/p/${p.id}">${esc(p.nome)}</a>` : "",
-      nomeTipo,
+      noProjeto ? "" : nomeTipo,
+      r.fornecedor ? esc(r.fornecedor) : "",
       r.valor != null ? moeda(r.valor) : "",
       !aberto ? STATUS_REG[r.status] || r.status : "",
     ].filter(Boolean).join(" · ");
@@ -491,19 +493,31 @@
     const s = resumo(p);
     const saldo = p.orcamento ? p.orcamento - s.custo : null;
 
-    const contTipo = Object.fromEntries(Object.keys(TIPOS).map((t) => [t, s.regs.filter((r) => r.tipo === t).length]));
-    const chipsTipo = [["todos", "Todos", s.regs.length], ["abertos", "Abertos", s.pendentes],
+    // lembretes não fazem parte do andamento do projeto: ficam na coluna da direita, fora dos registros e dos prazos
+    const ehLembrete = (r) => r.tipo === "lembrete";
+    const base = s.regs.filter((r) => !ehLembrete(r));
+    const lembretes = s.regs.filter(ehLembrete);
+    const lembAbertos = lembretes.filter((r) => ABERTOS.includes(r.status)).sort(ordemPend);
+    const lembFechados = lembretes.filter((r) => !ABERTOS.includes(r.status))
+      .sort((a, b) => (b.updated_at || b.created_at || "").localeCompare(a.updated_at || a.created_at || ""));
+    if (estado.filtroTipo === "lembrete") estado.filtroTipo = "todos";
+    const baseAbertos = base.filter((r) => ABERTOS.includes(r.status)).length;
+    const baseAtrasados = base.filter(atrasado).length;
+    const proxBase = s.proximos.find((r) => !ehLembrete(r));
+
+    const contTipo = Object.fromEntries(Object.keys(TIPOS).map((t) => [t, base.filter((r) => r.tipo === t).length]));
+    const chipsTipo = [["todos", "Todos", base.length], ["abertos", "Abertos", base.filter((r) => ABERTOS.includes(r.status)).length],
       ...Object.entries(TIPOS).filter(([t]) => contTipo[t]).map(([t, [n]]) => [t, n, contTipo[t]])]
       .map(([k, n, c]) => `<button class="chip ${estado.filtroTipo === k ? "ativo" : ""}" data-tipo="${k}">${n}<span class="n">${c}</span></button>`).join("");
 
     const termo = estado.buscaReg.toLowerCase();
-    const regs = s.regs.filter((r) => {
+    const regs = base.filter((r) => {
       if (estado.filtroTipo === "abertos" ? !ABERTOS.includes(r.status) : estado.filtroTipo !== "todos" && r.tipo !== estado.filtroTipo) return false;
       return !termo || `${r.titulo} ${r.descricao || ""} ${r.observacao || ""} ${r.fornecedor || ""} ${JSON.stringify(r.dados || {})}`.toLowerCase().includes(termo);
     }).sort((a, b) => (b.data_evento || "").localeCompare(a.data_evento || "") || (b.created_at || "").localeCompare(a.created_at || ""));
 
     const custoPorTipo = TIPOS_CUSTO.map((t) => [t, s.regs.filter((r) => r.tipo === t && r.status !== "cancelado").reduce((a, r) => a + Number(r.valor || 0), 0)]);
-    const prazos = [...s.regs.filter(atrasado), ...s.proximos.filter((r) => !atrasado(r))].slice(0, 8);
+    const prazos = [...base.filter(atrasado), ...s.proximos.filter((r) => !ehLembrete(r) && !atrasado(r))].slice(0, 8);
 
     app.innerHTML = `
       <a class="voltar" href="#/">← Todos os projetos</a>
@@ -535,8 +549,8 @@
       <section class="kpis">
         ${kpi("Custo lançado", moeda(s.custo), p.orcamento ? `${Math.round((s.custo / p.orcamento) * 100)}% do orçamento` : "sem orçamento definido", "var(--azul)")}
         ${kpi("Orçamento", moeda(p.orcamento), saldo == null ? "—" : `saldo ${moeda(saldo)}`, saldo != null && saldo < 0 ? "var(--vermelho)" : "var(--acento)")}
-        ${kpi("Tarefas", `${s.tarefasOk}/${s.tarefas}`, `${s.pendentes} itens em aberto`, "var(--verde)")}
-        ${kpi("Atrasados", s.atrasados, s.proximo ? `próximo: ${fmtDataCurta(s.proximo.data_prevista)}` : "sem prazos futuros", s.atrasados ? "var(--vermelho)" : "var(--amarelo)")}
+        ${kpi("Tarefas", `${s.tarefasOk}/${s.tarefas}`, `${baseAbertos} itens em aberto`, "var(--verde)")}
+        ${kpi("Atrasados", baseAtrasados, proxBase ? `próximo: ${fmtDataCurta(proxBase.data_prevista)}` : "sem prazos futuros", baseAtrasados ? "var(--vermelho)" : "var(--amarelo)")}
       </section>
       <div class="colunas">
         <section class="painel">
@@ -549,9 +563,18 @@
           <div class="tabela-wrap"><table>
             <thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor</th><th>Data</th><th>Prazo</th><th>Status</th><th></th></tr></thead>
             <tbody>${regs.map(linhaRegistro).join("")}</tbody>
-          </table></div>` : `<div class="vazio">Nenhum registro${s.regs.length ? " neste filtro" : ". Mande uma mensagem pro agente no WhatsApp ou clique em “+ Registro”"}.</div>`}
+          </table></div>` : `<div class="vazio">Nenhum registro${base.length ? " neste filtro" : ". Mande uma mensagem pro agente no WhatsApp ou clique em “+ Registro”"}.</div>`}
         </section>
         <aside style="display:grid;gap:16px">
+          ${lembretes.length ? `
+          <section class="painel painel-lembretes">
+            <header><h2>🔔 Lembretes</h2><div class="dir"><button class="btn" id="lembrete-lateral">+ Lembrete</button></div></header>
+            ${lembAbertos.length ? `<ul class="lista-pend">${lembAbertos.map((r) => itemPend(r, true)).join("")}</ul>`
+              : `<div class="vazio">Nenhum lembrete em aberto.</div>`}
+            ${lembFechados.length ? `
+              ${estado.verLembretesOk ? `<ul class="lista-pend">${lembFechados.map((r) => itemPend(r, true)).join("")}</ul>` : ""}
+              <button class="mais-itens" id="ver-lembretes-ok">${estado.verLembretesOk ? "Ocultar concluídos" : `Ver concluídos (${lembFechados.length})`}</button>` : ""}
+          </section>` : ""}
           <section class="painel">
             <header><h2>Prazos e pendências</h2></header>
             ${prazos.length ? `<ul class="lista-prazos">${prazos.map((r) => `
@@ -590,6 +613,8 @@
     });
     $("#tarefa-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "tarefa" });
     $("#lembrete-projeto").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() });
+    $("#lembrete-lateral")?.addEventListener("click", () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() }));
+    $("#ver-lembretes-ok")?.addEventListener("click", () => { estado.verLembretesOk = !estado.verLembretesOk; telaProjeto(id); });
     ligarAcoesRegistro();
   }
 
