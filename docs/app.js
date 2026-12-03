@@ -319,7 +319,6 @@
         ${kpi("Prazos em 7 dias", prox7, "entregas e tarefas abertas", "var(--amarelo)")}
         ${kpi("Atrasados", atras, atras ? "precisam de atenção" : "tudo em dia", atras ? "var(--vermelho)" : "var(--verde)")}
       </section>
-      ${painelPendencias()}
       <div class="filtros">
         <div class="busca"><input id="busca" type="search" placeholder="Buscar projeto, cliente ou processo…" value="${esc(estado.busca)}" /></div>
         <div class="chips">${chips}</div>
@@ -328,7 +327,8 @@
         ${lista.map(card).join("")}
         <button class="card novo" id="novo-projeto-2"><span class="mais">+</span>Novo projeto</button>
       </section>
-      ${lista.length ? "" : `<p class="fraco" style="margin-top:14px">Nenhum projeto neste filtro.</p>`}`;
+      ${lista.length ? "" : `<p class="fraco" style="margin-top:14px">Nenhum projeto neste filtro.</p>`}
+      ${painelPendencias()}`;
 
     $("#busca").addEventListener("input", (e) => {
       estado.busca = e.target.value; const pos = e.target.selectionStart;
@@ -387,7 +387,7 @@
             ${menuNovo("novo-hub-item", false)}
           </div>
         </header>
-        ${total ? `<ul class="lista-pend">${lista.map(itemPend).join("")}</ul>` : `<div class="vazio">${vazio}</div>`}
+        ${total ? `<ul class="lista-pend">${lista.map((r) => itemPend(r)).join("")}</ul>` : `<div class="vazio">${vazio}</div>`}
         ${total > 8 ? `<button class="mais-itens" id="mais-pend">${estado.verTodasPend ? "Mostrar menos" : `Ver todos (${total})`}</button>` : ""}
       </section>`;
   }
