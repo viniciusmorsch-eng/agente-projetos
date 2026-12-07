@@ -667,7 +667,7 @@
       </section>
       ${estado.comCronograma ? (estado.cronoAberto ? cronoCompleto(p, crono) : cronoCompacto(p, crono)) : ""}
       <div class="colunas">
-        <section class="painel">
+        <section class="painel painel-registros">
           <header>
             <h2>Registros</h2>
             <div class="chips">${chipsTipo}</div>
@@ -688,14 +688,14 @@
               ${estado.verLembretesOk ? `<ul class="lista-pend">${lembFechados.map((r) => itemPend(r, true)).join("")}</ul>` : ""}
               <button class="mais-itens" id="ver-lembretes-ok">${estado.verLembretesOk ? "Ocultar concluídos" : `Ver concluídos (${lembFechados.length})`}</button>` : ""}
           </section>
-          <section class="painel">
+          <section class="painel painel-prazos">
             <header><h2>Prazos e pendências</h2></header>
             ${prazos.length ? `<ul class="lista-prazos">${prazos.map((r) => `
               <li><span class="d ${atrasado(r) ? "atrasada" : ""}">${r.data_prevista ? fmtDataCurta(r.data_prevista) : "—"}</span>
                 <span><span class="reg-titulo">${esc(r.titulo)}</span><br><span class="em">${TIPOS[r.tipo]?.[0] || r.tipo} · ${atrasado(r) ? "ATRASADO" : emDias(r.data_prevista)}</span></span></li>`).join("")}</ul>`
               : `<div class="vazio">Nada pendente com prazo.</div>`}
           </section>
-          <section class="painel">
+          <section class="painel painel-custos">
             <header><h2>Custos por categoria</h2></header>
             <div class="resumo-tipos">
               ${custoPorTipo.map(([t, v]) => `<div><span>${TIPOS[t][1]} ${TIPOS[t][0]}</span><b>${moeda(v)}</b></div>`).join("")}
