@@ -59,6 +59,16 @@ alter table public.registros drop constraint if exists registros_etiqueta_check;
 alter table public.registros add constraint registros_etiqueta_check
   check (etiqueta in ('urgente','importante','aguardando'));
 
+-- Cronograma: etapas (início e término), agendamentos (hora) e data real de conclusão
+alter table public.registros add column if not exists data_inicio    date;
+alter table public.registros add column if not exists hora           time;
+alter table public.registros add column if not exists data_conclusao date;
+alter table public.registros drop constraint if exists registros_tipo_check;
+alter table public.registros add constraint registros_tipo_check
+  check (tipo in ('compra','servico','despesa','entrega','tarefa','lembrete','marco',
+                  'reuniao','problema','documento','contato','nota','etapa','agendamento'));
+create index if not exists registros_inicio_idx on public.registros(data_inicio);
+
 -- Anexos (fotos, PDFs, documentos): [{caminho, nome, tipo, tamanho}]; os arquivos ficam no Storage, pasta "anexos"
 alter table public.registros add column if not exists anexos jsonb not null default '[]'::jsonb;
 
@@ -134,6 +144,24 @@ create trigger registros_updated before update on public.registros
 drop trigger if exists processos_updated on public.processos;
 create trigger processos_updated before update on public.processos
   for each row execute function public.tocar_updated_at();
+
+-- data de conclusão automática (dia de Brasília em que virou "concluído"; limpa se reabrir)
+create or replace function public.marcar_conclusao() returns trigger
+language plpgsql as $$
+begin
+  if new.status = 'concluido' then
+    if tg_op = 'INSERT' or old.status is distinct from 'concluido' then
+      new.data_conclusao := coalesce(new.data_conclusao, (now() at time zone 'America/Sao_Paulo')::date);
+    end if;
+  else
+    new.data_conclusao := null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists registros_conclusao on public.registros;
+create trigger registros_conclusao before insert or update on public.registros
+  for each row execute function public.marcar_conclusao();
 
 -- "desde" muda sozinho quando o processo do projeto muda (renomear o processo não muda)
 create or replace function public.marcar_processo_desde() returns trigger

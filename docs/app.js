@@ -22,6 +22,7 @@
     entrega: ["Entrega", "📦"], tarefa: ["Tarefa", "✔"], lembrete: ["Lembrete", "🔔"], marco: ["Marco", "🚩"],
     reuniao: ["Reunião", "👥"], problema: ["Problema", "⚠"], documento: ["Documento", "📄"],
     contato: ["Contato", "☎"], nota: ["Nota", "📝"],
+    etapa: ["Etapa", "🧱"], agendamento: ["Agendamento", "📅"],
   };
   const TIPOS_CUSTO = ["compra", "servico", "despesa"];
   const ABERTOS = ["pendente", "em_andamento", "atrasado"];
@@ -114,7 +115,11 @@
     const p1 = uid(), p2 = uid(), p3 = uid();
     const processos = processosPadrao();
     const proc = (nome) => processos.find((x) => x.nome === nome).id;
-    const r = (projeto_id, o) => ({ id: uid(), projeto_id, tipo: "nota", descricao: null, valor: null, fornecedor: null, data_evento: d(0), data_prevista: null, status: "pendente", dados: {}, origem: "whatsapp", created_at: agora, updated_at: agora, ...o });
+    const r = (projeto_id, o) => ({
+      id: uid(), projeto_id, tipo: "nota", descricao: null, valor: null, fornecedor: null, data_evento: d(0), data_prevista: null, data_inicio: null, hora: null,
+      status: "pendente", dados: {}, origem: "whatsapp", created_at: agora, updated_at: agora, ...o,
+      data_conclusao: o.status === "concluido" ? o.data_conclusao || o.data_prevista || o.data_evento || d(0) : null,
+    });
     return {
       processos,
       projetos: [
@@ -127,7 +132,16 @@
         r(p1, { tipo: "compra", titulo: "Containers de baterias LFP", valor: 1120000, fornecedor: "BYD", data_evento: d(-25), data_prevista: d(21), status: "em_andamento", dados: { quantidade: "2 containers" } }),
         r(p1, { tipo: "compra", titulo: "PCS 250 kW", valor: 285000, fornecedor: "Sungrow", data_evento: d(-20), data_prevista: d(-2), status: "atrasado" }),
         r(p1, { tipo: "servico", titulo: "Base civil e eletrocalhas", valor: 96000, fornecedor: "Construtora Delta", data_evento: d(-12), data_prevista: d(4), status: "em_andamento" }),
-        r(p1, { tipo: "tarefa", titulo: "Aprovar projeto executivo na concessionária", data_evento: d(-30), status: "concluido" }),
+        r(p1, { tipo: "tarefa", titulo: "Aprovar projeto executivo na concessionária", data_evento: d(-30), data_prevista: d(-29), data_conclusao: d(-31), status: "concluido" }),
+        r(p1, { tipo: "etapa", titulo: "Projeto executivo", data_inicio: d(-46), data_prevista: d(-32), data_conclusao: d(-29), status: "concluido", origem: "hud" }),
+        r(p1, { tipo: "etapa", titulo: "Mobilização e canteiro", data_inicio: d(-30), data_prevista: d(-24), data_conclusao: d(-26), status: "concluido", origem: "hud" }),
+        r(p1, { tipo: "etapa", titulo: "Base civil e eletrocalhas", data_inicio: d(-22), data_prevista: d(4), status: "em_andamento", origem: "hud" }),
+        r(p1, { tipo: "etapa", titulo: "Montagem elétrica do PCS", data_inicio: d(-9), data_prevista: d(-2), status: "em_andamento", origem: "hud" }),
+        r(p1, { tipo: "etapa", titulo: "Montagem dos containers", data_inicio: d(6), data_prevista: d(24), status: "pendente", origem: "hud" }),
+        r(p1, { tipo: "etapa", titulo: "Comissionamento", data_inicio: d(40), data_prevista: d(48), status: "pendente", origem: "hud" }),
+        r(p1, { tipo: "agendamento", titulo: "Visita técnica com o cliente", data_prevista: d(2), hora: "14:00", status: "pendente" }),
+        r(p1, { tipo: "agendamento", titulo: "Descarga dos containers (guindaste)", data_prevista: d(21), hora: "08:00", status: "pendente", etiqueta: "importante", origem: "hud" }),
+        r(p1, { tipo: "agendamento", titulo: "Reunião de obra semanal", data_prevista: d(-5), hora: "09:30", status: "concluido", origem: "hud" }),
         r(p1, { tipo: "tarefa", titulo: "Emitir ART de execução", data_evento: d(-8), data_prevista: d(2), status: "pendente", etiqueta: "urgente" }),
         r(p1, { tipo: "lembrete", titulo: "Cobrar NF do cabeamento da Prysmian", data_evento: d(-1), data_prevista: d(1), status: "pendente", etiqueta: "aguardando", observacao: "Comercial prometeu enviar até sexta.", origem: "hud" }),
         r(p1, { tipo: "lembrete", titulo: "Confirmar janela de desligamento com o cliente", data_evento: d(0), data_prevista: d(6), status: "pendente", etiqueta: "importante", origem: "hud" }),
@@ -162,14 +176,21 @@
       if (DEMO) {
         const d = demo.ler(); const lista = d[tabela]; const agora = new Date().toISOString();
         let salvo;
+        // no banco a data de conclusão é marcada por um gatilho; aqui a demonstração faz o mesmo
+        const conclusao = (antes) => {
+          if (tabela !== "registros") return {};
+          const st = obj.status ?? antes?.status;
+          if (st !== "concluido") return { data_conclusao: null };
+          return antes?.status === "concluido" ? {} : { data_conclusao: obj.data_conclusao || hojeISO() };
+        };
         if (obj.id) {
           const i = lista.findIndex((x) => x.id === obj.id);
           // no banco quem marca o "desde" é um gatilho; aqui a demonstração faz o mesmo
           const desde = tabela === "projetos" && "processo_id" in obj && obj.processo_id !== lista[i].processo_id
             ? { processo_desde: obj.processo_id ? agora : null } : {};
-          salvo = lista[i] = { ...lista[i], ...obj, ...desde, updated_at: agora };
+          salvo = lista[i] = { ...lista[i], ...obj, ...desde, ...conclusao(lista[i]), updated_at: agora };
         } else {
-          salvo = { ...obj, id: uid(), created_at: agora, updated_at: agora };
+          salvo = { ...obj, ...conclusao(null), id: uid(), created_at: agora, updated_at: agora };
           if (tabela === "projetos" && obj.processo_id) salvo.processo_desde = agora;
           lista.push(salvo);
         }
@@ -177,7 +198,14 @@
       }
       const { id, created_at, updated_at, ...campos } = obj;
       const q = id ? sb.from(tabela).update(campos).eq("id", id) : sb.from(tabela).insert(campos);
-      const { data, error } = await q.select().single(); if (error) throw error;
+      const { data, error } = await q.select().single();
+      if (error) {
+        // banco antes da atualização do cronograma (tipos etapa/agendamento ou colunas novas)
+        if (/registros_tipo_check|data_inicio|data_conclusao|'hora'/.test(error.message || "")) {
+          throw new Error("rode supabase/atualizacao-cronograma.sql no Supabase para usar etapas e agendamentos.");
+        }
+        throw error;
+      }
       return data;
     },
     // envia um arquivo para a pasta "anexos" e devolve o item da lista de anexos do registro
@@ -257,6 +285,8 @@
   const estado = {
     projetos: [], registros: [], processos: [], comProcessos: true, filtroStatus: "ativos", busca: "", filtroTipo: "todos", buscaReg: "",
     filtroPend: "abertos", verTodasPend: false, ultimoProjeto: null,
+    // cronograma do projeto: compacto ou completo, vista (mes | linha) e mês mostrado (AAAA-MM-01)
+    comCronograma: true, cronoAberto: false, cronoVista: "mes", cronoMes: null,
   };
 
   function resumo(p) {
@@ -276,6 +306,8 @@
   async function recarregar() {
     const d = await api.carregar();
     estado.projetos = d.projetos; estado.registros = d.registros;
+    // banco antes da atualização do cronograma: os registros não têm a coluna data_conclusao
+    estado.comCronograma = DEMO || !d.registros.length || d.registros.some((r) => "data_conclusao" in r);
     estado.comProcessos = Array.isArray(d.processos);
     estado.processos = [...(d.processos || [])].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome));
     rotear();
@@ -409,7 +441,7 @@
   }
 
   // Pendências: tarefas e lembretes abertos, itens com etiqueta e atrasados
-  const ehPendencia = (r) => ABERTOS.includes(r.status) && (["tarefa", "lembrete"].includes(r.tipo) || ETIQUETAS[r.etiqueta] || atrasado(r));
+  const ehPendencia = (r) => ABERTOS.includes(r.status) && (["tarefa", "lembrete", "agendamento"].includes(r.tipo) || ETIQUETAS[r.etiqueta] || atrasado(r));
   const pesoPend = (r) => (r.etiqueta === "urgente" ? 0 : atrasado(r) ? 1 : r.etiqueta === "importante" ? 2 : r.etiqueta === "aguardando" ? 4 : 3);
   const ordemPend = (a, b) => pesoPend(a) - pesoPend(b) ||
     (a.data_prevista || "9999").localeCompare(b.data_prevista || "9999") || (b.created_at || "").localeCompare(a.created_at || "");
@@ -478,7 +510,7 @@
           ${r.observacao ? `<div class="pend-obs" title="${esc(r.observacao)}"><b>Obs.:</b> ${esc(r.observacao)}</div>` : ""}
         </div>
         <span class="pend-data ${atras ? "atrasada" : ""}">${r.data_prevista
-          ? `${fmtDataCurta(r.data_prevista)}<small>${atras ? "atrasado" : emDias(r.data_prevista)}</small>` : ""}</span>
+          ? `${fmtDataCurta(r.data_prevista)}<small>${r.hora ? `${horaTxt(r.hora)} · ` : ""}${atras ? "atrasado" : emDias(r.data_prevista)}</small>` : ""}</span>
         <button class="btn icone" data-editar="${r.id}" title="Editar" aria-label="Editar ${esc(r.titulo)}">✎</button>
       </li>`;
   }
@@ -492,8 +524,8 @@
   }
 
   // Botão "+ Novo ▾": um só botão para tudo que se lança num projeto (o mesmo na Central e no projeto)
-  const ITENS_NOVO = [["compra", "Compra"], ["servico", "Serviço"], ["despesa", "Despesa"], ["tarefa", "Tarefa"], ["lembrete", "Lembrete"], ["nota", "Outro registro…"]];
-  const novoRegistroDe = (tipo) => ({ tipo, ...(tipo === "lembrete" ? { data_prevista: hojeISO() } : {}) });
+  const ITENS_NOVO = [["compra", "Compra"], ["servico", "Serviço"], ["despesa", "Despesa"], ["tarefa", "Tarefa"], ["lembrete", "Lembrete"], ["agendamento", "Agendamento"], ["etapa", "Etapa do cronograma"], ["nota", "Outro registro…"]];
+  const novoRegistroDe = (tipo) => ({ tipo, ...(tipo === "lembrete" || tipo === "agendamento" ? { data_prevista: hojeISO() } : tipo === "etapa" ? { data_inicio: hojeISO() } : {}) });
   const menuNovo = (id, primario) => `
     <details class="menu-novo" id="${id}">
       <summary class="btn ${primario ? "primario" : ""}">+ Novo <span class="seta" aria-hidden="true">▾</span></summary>
@@ -601,6 +633,7 @@
 
     const custoPorTipo = TIPOS_CUSTO.map((t) => [t, s.regs.filter((r) => r.tipo === t && r.status !== "cancelado").reduce((a, r) => a + Number(r.valor || 0), 0)]);
     const prazos = [...base.filter(atrasado), ...s.proximos.filter((r) => !ehLembrete(r) && !atrasado(r))].slice(0, 8);
+    const crono = dadosCrono(p);
 
     app.innerHTML = `
       <a class="voltar" href="#/">← Todos os projetos</a>
@@ -632,6 +665,7 @@
         ${kpi("Tarefas", `${s.tarefasOk}/${s.tarefas}`, `${baseAbertos} itens em aberto`, "var(--verde)")}
         ${kpi("Atrasados", baseAtrasados, proxBase ? `próximo: ${fmtDataCurta(proxBase.data_prevista)}` : "sem prazos futuros", baseAtrasados ? "var(--vermelho)" : "var(--amarelo)")}
       </section>
+      ${estado.comCronograma ? (estado.cronoAberto ? cronoCompleto(p, crono) : cronoCompacto(p, crono)) : ""}
       <div class="colunas">
         <section class="painel">
           <header>
@@ -687,7 +721,269 @@
     });
     $("#lembrete-lateral")?.addEventListener("click", () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() }));
     $("#ver-lembretes-ok")?.addEventListener("click", () => { estado.verLembretesOk = !estado.verLembretesOk; telaProjeto(id); });
+    ligarCrono(p, crono);
     ligarAcoesRegistro();
+  }
+
+  // ------------------------------------------------------------------
+  // Cronograma do projeto (compacto na tela; completo ao clicar)
+  // ------------------------------------------------------------------
+  const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const somaDias = (iso, n) => { const d = parseData(iso); d.setDate(d.getDate() + n); return isoDe(d); };
+  const entreDias = (a, b) => Math.round((parseData(b) - parseData(a)) / 864e5);
+  const horaTxt = (h) => (h ? String(h).slice(0, 5) : "");
+  const nomeMes = (iso) => parseData(iso).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+  const ehEtapa = (r) => r.tipo === "etapa";
+  // lembretes ficam fora do cronograma (não fazem parte do andamento da obra)
+  const noCronograma = (r) => r.tipo !== "lembrete" && r.status !== "cancelado" && !!(r.data_prevista || r.data_inicio);
+  const fimDe = (r) => r.data_prevista || r.data_inicio;
+  const inicioDe = (r) => (r.data_inicio && (!r.data_prevista || r.data_inicio <= r.data_prevista) ? r.data_inicio : fimDe(r));
+  // dias entre o prazo e a conclusão: positivo = concluiu atrasado, negativo = adiantado
+  const desvioDias = (r) => (r.status === "concluido" && r.data_conclusao && r.data_prevista ? entreDias(r.data_prevista, r.data_conclusao) : null);
+  function situacao(r) {
+    if (r.status === "concluido") { const d = desvioDias(r); return d > 0 ? "c-atrasado" : d < 0 ? "c-adiantado" : "c-ok"; }
+    if (atrasado(r)) return "c-atraso";
+    if (r.status === "em_andamento" || (ehEtapa(r) && r.data_inicio && diasAte(r.data_inicio) <= 0)) return "c-andamento";
+    return "c-previsto";
+  }
+  const SITUACAO = {
+    "c-atraso": "Atrasado", "c-atrasado": "Concluído com atraso", "c-adiantado": "Concluído antes do prazo",
+    "c-ok": "Concluído no prazo", "c-andamento": "Em andamento", "c-previsto": "Previsto",
+  };
+  const porPrazo = (a, b) => `${a.data_prevista || ""}${horaTxt(a.hora)}`.localeCompare(`${b.data_prevista || ""}${horaTxt(b.hora)}`);
+  const dicaItem = (r) => [TIPOS[r.tipo]?.[0] || r.tipo, r.titulo,
+    ehEtapa(r) && r.data_inicio ? `${fmtData(inicioDe(r))} → ${fmtData(fimDe(r))}` : `${fmtData(fimDe(r))}${r.hora ? ` ${horaTxt(r.hora)}` : ""}`,
+    SITUACAO[situacao(r)]].join(" · ");
+
+  function dadosCrono(p) {
+    const itens = estado.registros.filter((r) => r.projeto_id === p.id && noCronograma(r));
+    const etapas = itens.filter(ehEtapa).sort((a, b) => inicioDe(a).localeCompare(inicioDe(b)) || fimDe(a).localeCompare(fimDe(b)));
+    // cada etapa ganha uma "faixa" (linha) para as barras ficarem alinhadas de um dia para o outro
+    const fins = [], faixa = new Map();
+    for (const e of etapas) {
+      let i = fins.findIndex((f) => f < inicioDe(e));
+      if (i < 0) { i = fins.length; fins.push(""); }
+      fins[i] = fimDe(e); faixa.set(e.id, i);
+    }
+    return {
+      itens, etapas, faixa, faixas: fins.length,
+      atrasos: itens.filter(atrasado).sort(porPrazo),
+      concluidosAtrasados: itens.filter((r) => desvioDias(r) > 0).sort((a, b) => desvioDias(b) - desvioDias(a)),
+      adiantados: itens.filter((r) => desvioDias(r) < 0).sort((a, b) => desvioDias(a) - desvioDias(b)),
+      prazos: itens.filter((r) => ABERTOS.includes(r.status) && r.tipo !== "agendamento" && r.data_prevista && diasAte(r.data_prevista) >= 0 && diasAte(r.data_prevista) <= 30).sort(porPrazo),
+      agenda: itens.filter((r) => r.tipo === "agendamento" && ABERTOS.includes(r.status) && r.data_prevista && diasAte(r.data_prevista) >= 0).sort(porPrazo),
+    };
+  }
+  const etapasNoDia = (c, iso) => c.etapas.filter((e) => inicioDe(e) <= iso && iso <= fimDe(e));
+  const pontuaisNoDia = (c, iso) => c.itens.filter((r) => !ehEtapa(r) && fimDe(r) === iso).sort(porPrazo);
+  const contador = (cls, n, texto) => `<span class="crono-conta ${cls} ${n ? "" : "zero"}"><b>${n}</b>${texto}</span>`;
+  const contadores = (c) => [
+    contador("c-atraso", c.atrasos.length, c.atrasos.length === 1 ? "atraso" : "atrasos"),
+    contador("c-adiantado", c.adiantados.length, c.adiantados.length === 1 ? "adiantado" : "adiantados"),
+    contador("c-prazo", c.prazos.filter((r) => diasAte(r.data_prevista) <= 7).length, "prazos em 7 dias"),
+    contador("c-agenda", c.agenda.length, c.agenda.length === 1 ? "agendamento" : "agendamentos"),
+  ].join("");
+
+  // Versão compacta: as próximas duas semanas, contadores e o andamento das etapas
+  function cronoCompacto(p, c) {
+    const hoje = hojeISO();
+    const dias = Array.from({ length: 14 }, (_, i) => somaDias(hoje, i - 2));
+    const feitas = c.etapas.filter((e) => e.status === "concluido").length;
+    const dia = (iso) => {
+      const d = parseData(iso), ets = etapasNoDia(c, iso), pts = pontuaisNoDia(c, iso);
+      const barras = Array.from({ length: Math.min(c.faixas, 3) }, (_, l) => {
+        const e = ets.find((x) => c.faixa.get(x.id) === l);
+        return e ? `<i class="fbarra ${situacao(e)} ${inicioDe(e) === iso ? "ini" : ""} ${fimDe(e) === iso ? "fim" : ""}" title="${esc(dicaItem(e))}"></i>` : `<i class="fbarra vazia"></i>`;
+      }).join("");
+      const pontos = pts.slice(0, 4).map((r) => `<i class="fponto ${situacao(r)}" title="${esc(dicaItem(r))}"></i>`).join("") + (pts.length > 4 ? `<small>+${pts.length - 4}</small>` : "");
+      return `<div class="fdia ${iso === hoje ? "hoje" : ""} ${d.getDay() % 6 === 0 ? "fds" : ""} ${iso < hoje ? "passado" : ""}">
+        <span class="fsem">${iso === hoje ? "hoje" : DSEM[d.getDay()]}</span><b>${d.getDate()}</b>
+        <div class="fbarras">${barras}</div><div class="fpontos">${pontos}</div></div>`;
+    };
+    return `
+      <section class="painel crono compacto" id="crono" tabindex="0" role="button" aria-expanded="false" aria-label="Abrir o cronograma completo">
+        <header>
+          <h2>📅 Cronograma</h2>
+          <div class="crono-contas">${contadores(c)}</div>
+          <div class="dir"><span class="btn">Abrir cronograma <span aria-hidden="true">▸</span></span></div>
+        </header>
+        <div class="faixa-dias">${dias.map(dia).join("")}</div>
+        ${c.etapas.length ? `
+        <div class="crono-andamento">
+          <span>Etapas concluídas <b>${feitas}/${c.etapas.length}</b></span>
+          <div class="barra"><i style="width:${Math.round((feitas / c.etapas.length) * 100)}%"></i></div>
+          ${p.data_previsao ? `<span class="fraco">término previsto ${fmtData(p.data_previsao)}</span>` : ""}
+        </div>` : `<div class="crono-dica">Nenhuma etapa no cronograma ainda. Abra o cronograma para criar etapas e agendamentos.</div>`}
+      </section>`;
+  }
+
+  // Versão completa: calendário do mês ou linha do tempo + listas de atrasos, adiantamentos, prazos e agendamentos
+  function cronoCompleto(p, c) {
+    const mes = estado.cronoMes || `${hojeISO().slice(0, 7)}-01`;
+    const vista = estado.cronoVista === "linha" ? "linha" : "mes";
+    const item = (r, extra) => `<li><button type="button" class="cl-item" data-reg="${r.id}" title="${esc(dicaItem(r))}">
+      <i class="cl-ponto ${situacao(r)}" aria-hidden="true"></i><span class="cl-t">${TIPOS[r.tipo]?.[1] || "•"} ${esc(r.titulo)}</span><small>${extra}</small></button></li>`;
+    const bloco = (titulo, cls, lista, vazio, rodape = "") => `
+      <section class="cl-bloco ${cls}"><h3>${titulo}<span class="n">${lista.length}</span></h3>
+        ${lista.length ? `<ul>${lista.join("")}</ul>` : `<p class="cl-vazio">${vazio}</p>`}${rodape}</section>`;
+    const atrasos = [
+      ...c.atrasos.map((r) => item(r, `${r.data_prevista ? `${plural(-diasAte(r.data_prevista), "dia", "dias")} de atraso · prazo ${fmtDataCurta(r.data_prevista)}` : "marcado como atrasado"}`)),
+      ...c.concluidosAtrasados.map((r) => item(r, `concluído ${plural(desvioDias(r), "dia", "dias")} depois do prazo`)),
+    ];
+    return `
+      <section class="painel crono completo" id="crono">
+        <header>
+          <h2>📅 Cronograma</h2>
+          <div class="chips" role="tablist">
+            <button class="chip ${vista === "mes" ? "ativo" : ""}" data-crono-vista="mes" role="tab" aria-selected="${vista === "mes"}">Mês</button>
+            <button class="chip ${vista === "linha" ? "ativo" : ""}" data-crono-vista="linha" role="tab" aria-selected="${vista === "linha"}">Linha do tempo</button>
+          </div>
+          ${vista === "mes" ? `
+          <div class="crono-nav">
+            <button class="btn icone" data-crono-mes="-1" aria-label="Mês anterior">‹</button>
+            <b>${nomeMes(mes)}</b>
+            <button class="btn icone" data-crono-mes="1" aria-label="Próximo mês">›</button>
+            <button class="btn" data-crono-mes="0">Hoje</button>
+          </div>` : ""}
+          <div class="dir">
+            <button class="btn primario" id="crono-agendar">+ Agendar</button>
+            <button class="btn" id="crono-etapa">+ Etapa</button>
+            <button class="btn" id="crono-fechar" aria-expanded="true">Recolher <span aria-hidden="true">▴</span></button>
+          </div>
+        </header>
+        <div class="crono-corpo">
+          <div class="crono-vista">${vista === "mes" ? gradeMes(c, mes) : linhaDoTempo(p, c)}
+            <div class="crono-legenda">${Object.entries(SITUACAO).map(([k, n]) => `<span><i class="cl-ponto ${k}"></i>${n}</span>`).join("")}</div>
+          </div>
+          <aside class="crono-listas">
+            ${bloco("Atrasos", "b-atraso", atrasos, "Nada atrasado. 👍")}
+            ${bloco("Adiantamentos", "b-adiantado", c.adiantados.map((r) => item(r, `${plural(-desvioDias(r), "dia", "dias")} antes do prazo`)), "Nenhum item concluído antes do prazo.")}
+            ${bloco("Próximos prazos (30 dias)", "b-prazo", c.prazos.map((r) => item(r, `${fmtDataCurta(r.data_prevista)} · ${emDias(r.data_prevista)}`)), "Nenhum prazo nos próximos 30 dias.")}
+            ${bloco("Agendamentos", "b-agenda", c.agenda.map((r) => item(r, `${fmtDataCurta(r.data_prevista)}${r.hora ? ` às ${horaTxt(r.hora)}` : ""} · ${emDias(r.data_prevista)}`)), "Nada agendado.",
+              `<button type="button" class="mais-itens" id="crono-agendar-2">+ Agendar</button>`)}
+          </aside>
+        </div>
+      </section>`;
+  }
+
+  function gradeMes(c, mes) {
+    const hoje = hojeISO(), primeiro = parseData(mes);
+    const inicio = somaDias(mes, -primeiro.getDay());
+    const diasNoMes = new Date(primeiro.getFullYear(), primeiro.getMonth() + 1, 0).getDate();
+    const semanas = Math.ceil((primeiro.getDay() + diasNoMes) / 7);
+    const faixas = Math.min(c.faixas, 3);
+    const celula = (iso) => {
+      const d = parseData(iso), ets = etapasNoDia(c, iso), pts = pontuaisNoDia(c, iso);
+      const barras = Array.from({ length: faixas }, (_, l) => {
+        const e = ets.find((x) => c.faixa.get(x.id) === l);
+        if (!e) return `<span class="m-etapa vazia"></span>`;
+        const ini = inicioDe(e) === iso, fim = fimDe(e) === iso;
+        return `<button type="button" class="m-etapa ${situacao(e)} ${ini ? "ini" : ""} ${fim ? "fim" : ""}" data-reg="${e.id}" title="${esc(dicaItem(e))}">${ini || d.getDay() === 0 ? esc(e.titulo) : "&nbsp;"}</button>`;
+      }).join("");
+      const mais = ets.filter((e) => c.faixa.get(e.id) >= 3).length + Math.max(0, pts.length - 3);
+      const itens = pts.slice(0, 3).map((r) => `<button type="button" class="m-item ${situacao(r)}" data-reg="${r.id}" title="${esc(dicaItem(r))}">
+        <i aria-hidden="true">${TIPOS[r.tipo]?.[1] || "•"}</i>${r.hora ? `<b>${horaTxt(r.hora)}</b>` : ""}<span>${esc(r.titulo)}</span></button>`).join("");
+      return `<div class="m-dia ${iso.slice(0, 7) !== mes.slice(0, 7) ? "fora" : ""} ${iso === hoje ? "hoje" : ""} ${d.getDay() % 6 === 0 ? "fds" : ""}" data-dia="${iso}">
+        <div class="m-num"><span>${d.getDate()}</span><button type="button" class="m-add" data-agendar="${iso}" title="Agendar em ${fmtData(iso)}" aria-label="Agendar em ${fmtData(iso)}">+</button></div>
+        ${barras}${itens}${mais ? `<button type="button" class="m-mais" data-dia-ver="${iso}">+${mais} mais</button>` : ""}
+      </div>`;
+    };
+    return `<div class="mes-grade">
+      ${DSEM.map((s) => `<div class="m-sem">${s}</div>`).join("")}
+      ${Array.from({ length: semanas * 7 }, (_, k) => celula(somaDias(inicio, k))).join("")}
+    </div>`;
+  }
+
+  function linhaDoTempo(p, c) {
+    if (!c.itens.length) return `<div class="vazio">Nada no cronograma ainda. Crie etapas (início e término) e agendamentos com os botões acima.</div>`;
+    const hoje = hojeISO();
+    const datas = [p.data_inicio, p.data_previsao, hoje, ...c.itens.flatMap((r) => [inicioDe(r), fimDe(r), r.data_conclusao])].filter(Boolean).sort();
+    const ini = somaDias(datas[0], -3), fim = somaDias(datas[datas.length - 1], 5);
+    const nd = entreDias(ini, fim) + 1;
+    const px = nd > 150 ? 12 : nd > 70 ? 18 : 26;
+    const x = (iso) => entreDias(ini, iso) * px;
+    const larg = nd * px;
+    const dias = Array.from({ length: nd }, (_, i) => somaDias(ini, i));
+    const meses = [];
+    dias.forEach((iso, i) => { if (i === 0 || iso.endsWith("-01")) meses.push([iso, i]); });
+    const cab = `
+      <div class="g-linha g-cab"><div class="g-rot">&nbsp;</div><div class="g-trilha" style="width:${larg}px">
+        ${meses.map(([iso, i], k) => `<span class="g-mes" style="left:${i * px}px;width:${((meses[k + 1]?.[1] ?? nd) - i) * px}px">${nomeMes(iso)}</span>`).join("")}
+      </div></div>
+      <div class="g-linha g-cab dias"><div class="g-rot">&nbsp;</div><div class="g-trilha" style="width:${larg}px">
+        ${dias.map((iso, i) => (px >= 18 || parseData(iso).getDay() === 1)
+          ? `<span class="g-d ${iso === hoje ? "hoje" : ""} ${parseData(iso).getDay() % 6 === 0 ? "fds" : ""}" style="left:${i * px}px;width:${px}px">${parseData(iso).getDate()}</span>` : "").join("")}
+      </div></div>`;
+    const rotulo = (r) => `<div class="g-rot"><button type="button" class="g-nome" data-reg="${r.id}" title="${esc(dicaItem(r))}">
+      <i class="cl-ponto ${situacao(r)}"></i><span>${TIPOS[r.tipo]?.[1] || "•"} ${esc(r.titulo)}</span></button></div>`;
+    const linhaEtapa = (e) => {
+      const a = inicioDe(e), b = fimDe(e), sit = situacao(e);
+      const atraso = sit === "c-atraso" && b < hoje ? `<span class="g-atraso" style="left:${x(b) + px}px;width:${entreDias(b, hoje) * px}px" title="${plural(entreDias(b, hoje), "dia", "dias")} de atraso"></span>` : "";
+      const real = e.data_conclusao && e.data_conclusao !== b ? `<span class="g-real" style="left:${x(e.data_conclusao)}px;width:${px}px" title="Concluída em ${fmtData(e.data_conclusao)}">✓</span>` : "";
+      return `<div class="g-linha">${rotulo(e)}<div class="g-trilha" style="width:${larg}px;background-size:${px}px 100%">
+        <button type="button" class="g-barra ${sit}" data-reg="${e.id}" style="left:${x(a)}px;width:${(entreDias(a, b) + 1) * px}px" title="${esc(dicaItem(e))}">${esc(e.titulo)}</button>${atraso}${real}
+      </div></div>`;
+    };
+    const linhaMarco = (r) => `<div class="g-linha">${rotulo(r)}<div class="g-trilha" style="width:${larg}px;background-size:${px}px 100%">
+        <button type="button" class="g-marco ${situacao(r)} ${r.tipo === "agendamento" ? "agenda" : ""}" data-reg="${r.id}" style="left:${x(fimDe(r)) + px / 2}px" title="${esc(dicaItem(r))}" aria-label="${esc(dicaItem(r))}"></button>
+        <span class="g-marco-rot" style="left:${x(fimDe(r)) + px / 2 + 12}px">${fmtDataCurta(fimDe(r))}${r.hora ? ` ${horaTxt(r.hora)}` : ""}</span>
+      </div></div>`;
+    const pontuais = c.itens.filter((r) => !ehEtapa(r)).sort(porPrazo);
+    const linhaVert = (iso, cls, txt) => (iso && iso >= ini && iso <= fim ? `<span class="g-vert ${cls}" style="left:calc(var(--g-rot) + ${x(iso) + px / 2}px)" title="${txt}"></span>` : "");
+    return `<div class="gantt" id="gantt" data-hoje="${x(hoje)}">
+      <div class="g-interno" style="width:calc(var(--g-rot) + ${larg}px)">
+        ${cab}
+        ${c.etapas.length ? `<div class="g-secao">Etapas</div>${c.etapas.map(linhaEtapa).join("")}` : ""}
+        ${pontuais.length ? `<div class="g-secao">Prazos e agendamentos</div>${pontuais.map(linhaMarco).join("")}` : ""}
+        ${linhaVert(hoje, "hoje", "Hoje")}${linhaVert(p.data_inicio, "marco-proj", "Início do projeto")}${linhaVert(p.data_previsao, "marco-proj", "Término previsto do projeto")}
+      </div>
+    </div>`;
+  }
+
+  // Dia com muitos itens: lista tudo e permite agendar
+  function verDia(c, iso, projeto_id) {
+    const itens = [...etapasNoDia(c, iso), ...pontuaisNoDia(c, iso)];
+    abrirModal(`Dia ${fmtData(iso)}`, `
+      <ul class="lista-dia cheio">${itens.map((r) => `<li><button type="button" class="cl-item" data-reg-dia="${r.id}">
+        <i class="cl-ponto ${situacao(r)}"></i><span class="cl-t">${TIPOS[r.tipo]?.[1] || "•"} ${esc(r.titulo)}</span><small>${r.hora ? horaTxt(r.hora) + " · " : ""}${SITUACAO[situacao(r)]}</small></button></li>`).join("")}</ul>`,
+      () => { editarRegistro({ projeto_id, tipo: "agendamento", data_prevista: iso }); return false; },
+      { botao: "+ Agendar neste dia" });
+    $("#modal-corpo").querySelectorAll("[data-reg-dia]").forEach((b) => b.addEventListener("click", () =>
+      editarRegistro(estado.registros.find((r) => r.id === b.dataset.regDia))));
+  }
+
+  function ligarCrono(p, c) {
+    const el = $("#crono"); if (!el) return;
+    const redesenhar = () => telaProjeto(p.id);
+    if (!estado.cronoAberto) {
+      const abrir = () => { estado.cronoAberto = true; redesenhar(); $("#crono")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+      el.addEventListener("click", abrir);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(); } });
+      return;
+    }
+    const agendar = (data_prevista = hojeISO()) => editarRegistro({ projeto_id: p.id, tipo: "agendamento", data_prevista });
+    $("#crono-fechar").onclick = () => { estado.cronoAberto = false; redesenhar(); };
+    $("#crono-agendar").onclick = () => agendar();
+    $("#crono-agendar-2").onclick = () => agendar();
+    $("#crono-etapa").onclick = () => editarRegistro({ projeto_id: p.id, tipo: "etapa", data_inicio: hojeISO() });
+    el.querySelectorAll("[data-crono-vista]").forEach((b) => b.addEventListener("click", () => { estado.cronoVista = b.dataset.cronoVista; redesenhar(); }));
+    el.querySelectorAll("[data-crono-mes]").forEach((b) => b.addEventListener("click", () => {
+      const n = Number(b.dataset.cronoMes), atual = parseData(estado.cronoMes || `${hojeISO().slice(0, 7)}-01`);
+      estado.cronoMes = n ? isoDe(new Date(atual.getFullYear(), atual.getMonth() + n, 1)) : null;
+      redesenhar();
+    }));
+    el.addEventListener("click", (e) => {
+      const reg = e.target.closest("[data-reg]"), add = e.target.closest("[data-agendar]"), ver = e.target.closest("[data-dia-ver]");
+      if (reg) editarRegistro(estado.registros.find((r) => r.id === reg.dataset.reg));
+      else if (add) agendar(add.dataset.agendar);
+      else if (ver) verDia(c, ver.dataset.diaVer, p.id);
+    });
+    // linha do tempo começa mostrando o dia de hoje
+    const g = $("#gantt");
+    if (g) g.scrollLeft = Math.max(0, Number(g.dataset.hoje) - g.clientWidth / 3);
   }
 
   function linhaRegistro(r) {
@@ -881,17 +1177,26 @@
     const dadosTxt = Object.entries(r.dados || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n");
     const projetos = Object.fromEntries(estado.projetos.map((p) => [p.id, p.nome]));
     const tipo = r.tipo || "compra";
-    const titulos = { tarefa: ["Nova tarefa", "Editar tarefa"], lembrete: ["Novo lembrete", "Editar lembrete"] };
+    const titulos = {
+      tarefa: ["Nova tarefa", "Editar tarefa"], lembrete: ["Novo lembrete", "Editar lembrete"],
+      etapa: ["Nova etapa do cronograma", "Editar etapa"], agendamento: ["Novo agendamento", "Editar agendamento"],
+    };
     const [tNovo, tEditar] = titulos[tipo] || ["Novo registro", "Editar registro"];
-    const rotPrazo = (t) => (t === "lembrete" ? "Lembrar em" : t === "tarefa" ? "Prazo" : "Prazo / previsão de entrega");
-    const exemplo = { tarefa: "Ex: Emitir ART de execução", lembrete: "Ex: Cobrar NF do fornecedor" }[tipo] || "Ex: Compra de cabeamento";
+    const rotPrazo = (t) => ({ lembrete: "Lembrar em", tarefa: "Prazo", etapa: "Término previsto", agendamento: "Data" }[t] || "Prazo / previsão de entrega");
+    const exemplo = {
+      tarefa: "Ex: Emitir ART de execução", lembrete: "Ex: Cobrar NF do fornecedor",
+      etapa: "Ex: Montagem dos containers", agendamento: "Ex: Visita técnica com o cliente",
+    }[tipo] || "Ex: Compra de cabeamento";
     abrirModal(r.id ? tEditar : tNovo, `
       ${campo("Projeto", sel("projeto_id", projetos, r.projeto_id), true)}
       ${campo("Título *", inp("titulo", r.titulo, "text", `required placeholder="${exemplo}"`), true)}
       ${campo("Tipo", sel("tipo", TIPOS, tipo))}
       ${campo("Etiqueta", sel("etiqueta", { "": "Normal", ...ETIQUETAS }, r.etiqueta || ""))}
+      ${campo("Início", inp("data_inicio", r.data_inicio, "date"), false, "so-etapa")}
       ${campo(`<span id="rot-prazo">${rotPrazo(tipo)}</span>`, inp("data_prevista", r.data_prevista, "date"))}
+      ${campo("Hora", inp("hora", horaTxt(r.hora), "time"), false, "so-agendamento")}
       ${campo("Status", sel("status", STATUS_REG, r.status || "pendente"))}
+      ${campo("Concluído em", inp("data_conclusao", r.data_conclusao, "date"), false, "so-concluido")}
       ${campo("Valor (R$)", inp("valor", numTexto(r.valor), "text", 'inputmode="decimal" placeholder="0,00"'), false, "so-lancamento")}
       ${campo("Fornecedor", inp("fornecedor", r.fornecedor), false, "so-lancamento")}
       ${campo("Data do lançamento", inp("data_evento", r.data_evento || hojeISO(), "date"), false, "so-lancamento")}
@@ -913,6 +1218,16 @@
         const observacao = vazioNulo(f.get("observacao"));
         estado.ultimoProjeto = f.get("projeto_id");
         const tipoSalvo = f.get("tipo");
+        // cronograma: início só nas etapas, hora só nos agendamentos; só envia o que tem valor (ou tinha)
+        const cron = {
+          data_inicio: tipoSalvo === "etapa" ? vazioNulo(f.get("data_inicio")) : null,
+          hora: tipoSalvo === "agendamento" ? vazioNulo(f.get("hora")) : null,
+          data_conclusao: f.get("status") === "concluido" ? vazioNulo(f.get("data_conclusao")) : null,
+        };
+        if (cron.data_inicio && f.get("data_prevista") && cron.data_inicio > f.get("data_prevista")) {
+          toast("O início da etapa está depois do término previsto."); return false;
+        }
+        const extrasCrono = Object.fromEntries(Object.entries(cron).filter(([k, v]) => v != null || r[k] != null));
         // arquivos: os que saíram da lista são apagados depois de salvar; os novos sobem antes
         const removidos = anexosDe(r).filter((a) => !mantidos.includes(a)).map((a) => a.caminho);
         return tentar(async () => {
@@ -935,6 +1250,7 @@
           // só envia a etiqueta quando usada (funciona mesmo antes de rodar a atualização do banco)
           ...(etiqueta || r.etiqueta ? { etiqueta } : {}),
           ...(observacao || r.observacao ? { observacao } : {}),
+          ...extrasCrono,
           ...extra,
         }); }
       });
@@ -961,8 +1277,15 @@
     });
     const corpo = $("#modal-corpo");
     corpo.dataset.tipo = tipo;
+    corpo.dataset.status = r.status || "pendente";
     corpo.querySelector('select[name="tipo"]').addEventListener("change", (e) => {
       corpo.dataset.tipo = e.target.value; $("#rot-prazo").textContent = rotPrazo(e.target.value);
+    });
+    // "Concluído em" aparece ao marcar como concluído, já com a data de hoje
+    corpo.querySelector('select[name="status"]').addEventListener("change", (e) => {
+      corpo.dataset.status = e.target.value;
+      const dc = corpo.querySelector('input[name="data_conclusao"]');
+      if (e.target.value === "concluido" && !dc.value) dc.value = hojeISO();
     });
     if (!r.id) corpo.querySelector('input[name="titulo"]').focus();
   }
@@ -980,7 +1303,7 @@
     document.body.classList.remove("tela-login");
     const m = location.hash.match(/^#\/p\/(.+)$/);
     const rota = m ? `p:${m[1]}` : "hub";
-    if (rota !== rotaAtual) { estado.filtroTipo = "todos"; estado.buscaReg = ""; rotaAtual = rota; window.scrollTo(0, 0); }
+    if (rota !== rotaAtual) { estado.filtroTipo = "todos"; estado.buscaReg = ""; estado.cronoAberto = false; estado.cronoMes = null; rotaAtual = rota; window.scrollTo(0, 0); }
     if (m) telaProjeto(decodeURIComponent(m[1])); else telaHub();
   }
   window.addEventListener("hashchange", rotear);

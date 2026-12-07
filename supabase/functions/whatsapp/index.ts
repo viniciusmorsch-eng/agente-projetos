@@ -70,6 +70,12 @@ Processo atual do projeto (em que etapa ele está):
 - Para criar, renomear ou excluir processos da lista, use "gerenciar_processo" (excluir só depois que o usuário confirmar).
 - Sempre que responder qualquer informação sobre um projeto específico, inclua logo abaixo do nome do projeto a linha "Processo atual: <processo>" e, se houver a data, " (desde dd/mm/aaaa)". Se o projeto não tiver processo, escreva "Processo atual: não definido". Ao listar vários projetos, ponha o processo atual de cada um na linha dele.
 
+Cronograma (etapas da obra e agendamentos):
+- Etapa do cronograma ("a montagem dos containers vai de 10 a 24", "fase de comissionamento começa dia 5 e termina dia 12") → tipo "etapa", com "data_inicio" (início) e "data_prevista" (término previsto).
+- Agendamento ("agenda visita técnica no BESS dia 10 às 14h", "marca a descarga do guindaste sexta 8h") → tipo "agendamento", com a data em "data_prevista" e a hora em "hora" (HH:MM).
+- Remarcar ou mudar prazo → "atualizar_registro" com as datas novas. Etapa ou agendamento feito → status "concluido"; a data de conclusão é marcada sozinha (informe "data_conclusao" só se o usuário disser outro dia, ex.: "terminou ontem").
+- Perguntas sobre cronograma, atrasos, adiantamentos, prazos ou agenda de um projeto → use "cronograma_projeto" e responda com os números de dias que ele traz (ex.: "• Montagem do PCS: 2 dias de atraso"). Lembretes não fazem parte do cronograma.
+
 Arquivos (fotos, PDFs, planilhas, documentos):
 - Quando a mensagem trouxer "[📎 Arquivo recebido: ... · anexo: <caminho>]", o arquivo já está guardado. Para ligá-lo a um registro, passe o caminho em "anexos" de "registrar" (registro novo) ou de "atualizar_registro" (registro existente; os anexos novos se somam aos que já existem).
 - O texto depois da linha do arquivo é a legenda e diz o que fazer. Se não der para saber o projeto pela legenda, pelo conteúdo ou pela conversa, pergunte só em qual projeto anexar.
@@ -91,7 +97,12 @@ Estilo da resposta (é WhatsApp):
 // ---------------------------------------------------------------------
 // Ferramentas que o Claude pode usar
 // ---------------------------------------------------------------------
-const TIPOS = ["compra", "servico", "despesa", "entrega", "tarefa", "lembrete", "marco", "reuniao", "problema", "documento", "contato", "nota"];
+const TIPOS = ["compra", "servico", "despesa", "entrega", "tarefa", "lembrete", "marco", "reuniao", "problema", "documento", "contato", "nota", "etapa", "agendamento"];
+const camposCronograma = {
+  data_inicio: { type: "string", description: "Início previsto, AAAA-MM-DD (etapas do cronograma)" },
+  hora: { type: "string", description: "Hora, HH:MM (agendamentos)" },
+  data_conclusao: { type: "string", description: "Dia em que foi concluído de fato, AAAA-MM-DD (só se o usuário disser; ao concluir sem data, fica o dia de hoje sozinho)" },
+};
 const ETIQUETAS = ["urgente", "importante", "aguardando", "nenhuma"];
 const etiqueta = { type: "string", enum: ETIQUETAS, description: "Prioridade: urgente, importante, aguardando (depende de terceiros) ou nenhuma (remove)" };
 const STATUS_REG = ["pendente", "em_andamento", "concluido", "atrasado", "cancelado"];
@@ -174,7 +185,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
   {
     name: "registrar",
     description:
-      "Salva um fato em um projeto: compra, serviço, despesa, entrega, tarefa, lembrete, marco, reunião, problema, documento, contato ou nota.",
+      "Salva um fato em um projeto: compra, serviço, despesa, entrega, tarefa, lembrete, marco, reunião, problema, documento, contato, nota, etapa do cronograma ou agendamento.",
     input_schema: {
       type: "object",
       properties: {
@@ -190,6 +201,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         etiqueta,
         observacao: { type: "string", description: "Observação livre (anotações, combinados)" },
         dados: { type: "object", description: "Campos extras livres (quantidade, NF, pagamento, contato...)" },
+        ...camposCronograma,
         anexos,
       },
       required: ["projeto", "tipo", "titulo"],
@@ -221,6 +233,19 @@ const tools: Anthropic.Beta.BetaTool[] = [
     },
   },
   {
+    name: "cronograma_projeto",
+    description:
+      "Cronograma de um projeto já calculado: etapas (início, término, situação), atrasos (abertos e concluídos depois do prazo, em dias), adiantamentos (concluídos antes do prazo), próximos prazos e agendamentos.",
+    input_schema: {
+      type: "object",
+      properties: {
+        projeto: { type: "string" },
+        dias: { type: "integer", description: "Até quantos dias à frente listar prazos e agendamentos (padrão 30)" },
+      },
+      required: ["projeto"],
+    },
+  },
+  {
     name: "atualizar_registro",
     description: "Altera um registro existente pelo id (ex: marcar entrega como concluída, corrigir valor).",
     input_schema: {
@@ -238,6 +263,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
         etiqueta,
         observacao: { type: "string", description: "Observação livre (anotações, combinados)" },
         dados: { type: "object" },
+        ...camposCronograma,
         anexos: { ...anexos, description: anexos.description + " (somam-se aos que o registro já tem)" },
       },
       required: ["id"],
@@ -268,7 +294,10 @@ const pick = (a: Args, keys: string[]) =>
   Object.fromEntries(keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== "").map((k) => [k, a[k]]));
 
 const CAMPOS_PROJ = ["nome", "cliente", "descricao", "status", "data_inicio", "data_previsao", "orcamento"];
-const CAMPOS_REG = ["tipo", "titulo", "descricao", "valor", "fornecedor", "data_evento", "data_prevista", "status", "etiqueta", "observacao", "dados"];
+const CAMPOS_REG = [
+  "tipo", "titulo", "descricao", "valor", "fornecedor", "data_evento", "data_prevista", "status", "etiqueta", "observacao", "dados",
+  "data_inicio", "hora", "data_conclusao",
+];
 // "nenhuma" remove a etiqueta
 const camposReg = (a: Args) => {
   const c: Args = pick(a, CAMPOS_REG);
@@ -448,6 +477,36 @@ async function executar(nome: string, a: Args, ctx: Contexto): Promise<unknown> 
           .order("data_evento", { ascending: false }),
       );
       return { projeto: resumo, registros: regs };
+    }
+    case "cronograma_projeto": {
+      const p = await acharProjeto(a.projeto);
+      const regs = (ok(await db.from("registros").select("*").eq("projeto_id", p.id)) ?? []) as Args[];
+      const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); // AAAA-MM-DD
+      const limite = Math.max(1, Number(a.dias ?? 30));
+      const dias = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5);
+      const s = (v: unknown) => (v ? String(v) : "");
+      const aberto = (r: Args) => ["pendente", "em_andamento", "atrasado"].includes(s(r.status));
+      // lembretes não entram no cronograma
+      const itens = regs.filter((r) => r.tipo !== "lembrete" && r.status !== "cancelado" && (r.data_prevista || r.data_inicio));
+      const resumo = (r: Args) => ({
+        id: r.id, tipo: r.tipo, titulo: r.titulo, status: r.status,
+        inicio: r.data_inicio ?? undefined, prazo: r.data_prevista ?? undefined, hora: r.hora ? s(r.hora).slice(0, 5) : undefined,
+        concluido_em: r.data_conclusao ?? undefined,
+      });
+      const desvio = (r: Args) => (r.status === "concluido" && r.data_conclusao && r.data_prevista ? dias(s(r.data_prevista), s(r.data_conclusao)) : null);
+      const futuro = (r: Args) => aberto(r) && r.data_prevista && s(r.data_prevista) >= hoje && dias(hoje, s(r.data_prevista)) <= limite;
+      const porData = (x: Args, y: Args) => `${s(x.data_prevista)}${s(x.hora)}`.localeCompare(`${s(y.data_prevista)}${s(y.hora)}`);
+      return {
+        projeto: p.nome, hoje,
+        etapas: itens.filter((r) => r.tipo === "etapa")
+          .sort((x, y) => s(x.data_inicio ?? x.data_prevista).localeCompare(s(y.data_inicio ?? y.data_prevista))).map(resumo),
+        atrasados_em_aberto: itens.filter((r) => aberto(r) && (r.status === "atrasado" || (r.data_prevista && s(r.data_prevista) < hoje)))
+          .sort(porData).map((r) => ({ ...resumo(r), dias_de_atraso: r.data_prevista ? dias(s(r.data_prevista), hoje) : undefined })),
+        concluidos_com_atraso: itens.filter((r) => (desvio(r) ?? 0) > 0).map((r) => ({ ...resumo(r), dias_de_atraso: desvio(r) })),
+        adiantados: itens.filter((r) => (desvio(r) ?? 0) < 0).map((r) => ({ ...resumo(r), dias_de_antecedencia: -(desvio(r) ?? 0) })),
+        proximos_prazos: itens.filter((r) => r.tipo !== "agendamento" && futuro(r)).sort(porData).map(resumo),
+        agendamentos: itens.filter((r) => r.tipo === "agendamento" && futuro(r)).sort(porData).map(resumo),
+      };
     }
     case "atualizar_registro": {
       const campos: Args = camposReg(a);
