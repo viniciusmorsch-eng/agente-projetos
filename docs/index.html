@@ -16,7 +16,7 @@
 </head>
 <body>
   <header class="topo">
-    <a class="marca" href="#/">
+    <a class="marca" href="#/" data-dica="Voltar para a Central de projetos">
       <img src="marca/elettra-logo.svg" alt="Elettra — Engenharia & Software" width="150" height="33" />
       <span class="marca-sep" aria-hidden="true"></span>
       <span class="marca-mod">Projetos</span>
@@ -25,7 +25,7 @@
     <span id="ao-vivo" class="ao-vivo" hidden title="Atualiza sozinho quando o agente grava algo">● ao vivo</span>
     <div class="topo-dir">
       <span id="relogio" class="mono suave"></span>
-      <button id="btn-sair" class="btn fantasma" hidden>Sair</button>
+      <button id="btn-sair" class="btn fantasma" hidden data-dica="Sair da sua conta neste navegador">Sair</button>
     </div>
   </header>
 
@@ -35,15 +35,15 @@
     <form id="modal-form" method="dialog">
       <header class="modal-topo">
         <h2 id="modal-titulo"></h2>
-        <button type="button" class="btn icone" data-fechar aria-label="Fechar">✕</button>
+        <button type="button" class="btn icone" data-fechar aria-label="Fechar" data-dica="Fechar sem salvar (Esc)">✕</button>
       </header>
       <div id="modal-corpo" class="modal-corpo"></div>
       <footer class="modal-rodape">
         <span class="atalho" id="modal-atalho">Ctrl+Enter salva</span>
-        <button type="button" class="btn fantasma" data-fechar>Cancelar</button>
+        <button type="button" class="btn fantasma" data-fechar data-dica="Fechar sem salvar o que foi mudado (Esc)">Cancelar</button>
         <!-- "Salvar" vem antes no código para ser o botão do Enter; o CSS mostra "Salvar e lançar outro" antes dele -->
         <button type="submit" class="btn primario" value="ok" id="modal-salvar">Salvar</button>
-        <button type="submit" class="btn" value="outro" id="modal-outro" hidden>Salvar e lançar outro</button>
+        <button type="submit" class="btn" value="outro" id="modal-outro" hidden data-dica="Grava e já abre um novo no mesmo projeto e tipo, com o mesmo fornecedor e a mesma data (Ctrl+Shift+Enter)">Salvar e lançar outro</button>
       </footer>
     </form>
   </dialog>

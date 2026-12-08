@@ -359,7 +359,7 @@
             <label class="campo"><span>E-mail</span><input type="email" name="email" required autocomplete="username" /></label>
             <label class="campo"><span>Senha</span><input type="password" name="senha" required autocomplete="current-password" /></label>
             <div class="erro" id="erro-login">${esc(msg)}</div>
-            <button class="btn primario" type="submit">Entrar</button>
+            <button class="btn primario" type="submit" data-dica="Entrar com o e-mail e a senha criados no Supabase (Authentication → Users)">Entrar</button>
           </form>
           <div class="rodape">Elettra · Engenharia &amp; Software</div>
         </section>
@@ -387,8 +387,10 @@
     const atras = estado.registros.filter(atrasado).length;
 
     const contagem = (k) => k === "todos" ? todos.length : k === "ativos" ? ativos.length : todos.filter(({ p }) => p.status === k).length;
+    const dicaStatus = (k, n) => ({ ativos: "Mostrar só os projetos em andamento e em planejamento", todos: "Mostrar todos os projetos, inclusive pausados, concluídos e cancelados" }[k]
+      || `Mostrar só os projetos com status “${n}”`);
     const chips = [["ativos", "Ativos"], ["todos", "Todos"], ...Object.entries(STATUS_PROJ)]
-      .map(([k, n]) => `<button class="chip ${estado.filtroStatus === k ? "ativo" : ""}" data-status="${k}">${n}<span class="n">${contagem(k)}</span></button>`).join("");
+      .map(([k, n]) => `<button class="chip ${estado.filtroStatus === k ? "ativo" : ""}" data-status="${k}" data-dica="${dicaStatus(k, n)}">${n}<span class="n">${contagem(k)}</span></button>`).join("");
 
     const termo = estado.busca.toLowerCase();
     const lista = todos.filter(({ p }) => {
@@ -401,8 +403,8 @@
       <div class="titulo-pagina">
         <div><h1>Central de projetos</h1><div class="sub">${todos.length} projeto(s) · ${estado.registros.length} registro(s)</div></div>
         <div class="acoes">
-          ${estado.comProcessos ? `<button class="btn" id="editar-processos" title="Editar a lista de processos (etapas) dos projetos">Processos</button>` : ""}
-          <button class="btn primario" id="novo-projeto">+ Novo projeto</button>
+          ${estado.comProcessos ? `<button class="btn" id="editar-processos" data-dica="Editar a lista de processos (etapas em que um projeto pode estar): renomear, mudar a ordem, adicionar e excluir">Processos</button>` : ""}
+          <button class="btn primario" id="novo-projeto" data-dica="Criar um projeto novo (nome, cliente, processo, datas e orçamento)">+ Novo projeto</button>
         </div>
       </div>
       <section class="kpis">
@@ -417,7 +419,7 @@
       </div>
       <section class="grade">
         ${lista.map(card).join("")}
-        <button class="card novo" id="novo-projeto-2"><span class="mais">+</span>Novo projeto</button>
+        <button class="card novo" id="novo-projeto-2" data-dica="Criar um projeto novo"><span class="mais">+</span>Novo projeto</button>
       </section>
       ${lista.length ? "" : `<p class="fraco" style="margin-top:14px">Nenhum projeto neste filtro.</p>`}
       ${painelPendencias()}`;
@@ -451,13 +453,13 @@
     const pend = regs.filter(ehPendencia);
     const semana = regs.filter((r) => ABERTOS.includes(r.status) && r.data_prevista && diasAte(r.data_prevista) >= 0 && diasAte(r.data_prevista) <= 7);
     const filtros = {
-      abertos: ["Abertos", pend],
-      urgente: ["Urgentes", pend.filter((r) => r.etiqueta === "urgente")],
-      importante: ["Importantes", pend.filter((r) => r.etiqueta === "importante")],
-      aguardando: ["Aguardando", pend.filter((r) => r.etiqueta === "aguardando")],
-      atrasados: ["Atrasados", regs.filter(atrasado)],
-      semana: ["Próximos 7 dias", semana],
-      recentes: ["Últimos lançamentos", null],
+      abertos: ["Abertos", pend, "Tarefas, lembretes e agendamentos em aberto, mais os itens com etiqueta ou atrasados"],
+      urgente: ["Urgentes", pend.filter((r) => r.etiqueta === "urgente"), "Só os itens em aberto com a etiqueta Urgente"],
+      importante: ["Importantes", pend.filter((r) => r.etiqueta === "importante"), "Só os itens em aberto com a etiqueta Importante"],
+      aguardando: ["Aguardando", pend.filter((r) => r.etiqueta === "aguardando"), "Só os itens que dependem de outra pessoa (etiqueta Aguardando)"],
+      atrasados: ["Atrasados", regs.filter(atrasado), "Tudo que passou do prazo e ainda não foi concluído, em todos os projetos"],
+      semana: ["Próximos 7 dias", semana, "Itens em aberto com prazo de hoje até daqui a 7 dias"],
+      recentes: ["Últimos lançamentos", null, "Os 30 registros criados ou alterados por último (pela HUD ou pelo WhatsApp)"],
     };
     const atual = filtros[estado.filtroPend] ? estado.filtroPend : "abertos";
     let lista = atual === "recentes"
@@ -466,8 +468,8 @@
     const total = lista.length;
     if (!estado.verTodasPend) lista = lista.slice(0, 8);
 
-    const chips = Object.entries(filtros).map(([k, [n, l]]) =>
-      `<button class="chip ${atual === k ? "ativo" : ""}" data-pend="${k}">${n}${l ? `<span class="n">${l.length}</span>` : ""}</button>`).join("");
+    const chips = Object.entries(filtros).map(([k, [n, l, d]]) =>
+      `<button class="chip ${atual === k ? "ativo" : ""}" data-pend="${k}" data-dica="${d}">${n}${l ? `<span class="n">${l.length}</span>` : ""}</button>`).join("");
     const vazio = { abertos: "Nenhuma tarefa ou lembrete em aberto.", recentes: "Nenhum lançamento ainda." }[atual] || "Nada neste filtro.";
 
     return `
@@ -480,7 +482,7 @@
           </div>
         </header>
         ${total ? `<ul class="lista-pend">${lista.map((r) => itemPend(r)).join("")}</ul>` : `<div class="vazio">${vazio}</div>`}
-        ${total > 8 ? `<button class="mais-itens" id="mais-pend">${estado.verTodasPend ? "Mostrar menos" : `Ver todos (${total})`}</button>` : ""}
+        ${total > 8 ? `<button class="mais-itens" id="mais-pend" data-dica="${estado.verTodasPend ? "Voltar a mostrar só os 8 primeiros" : "Mostrar a lista inteira deste filtro"}">${estado.verTodasPend ? "Mostrar menos" : `Ver todos (${total})`}</button>` : ""}
       </section>`;
   }
 
@@ -491,7 +493,7 @@
     const aberto = ABERTOS.includes(r.status);
     const atras = atrasado(r);
     const meta = [
-      p ? `<a href="#/p/${p.id}">${esc(p.nome)}</a>` : "",
+      p ? `<a href="#/p/${p.id}" data-dica="Abrir o projeto ${esc(p.nome)}">${esc(p.nome)}</a>` : "",
       noProjeto ? "" : nomeTipo,
       r.fornecedor ? esc(r.fornecedor) : "",
       r.valor != null ? moeda(r.valor) : "",
@@ -501,7 +503,7 @@
     return `
       <li class="pend ${aberto ? "" : "fechado"}">
         ${aberto
-          ? `<button class="ok-btn" data-concluir="${r.id}" title="Marcar como concluído" aria-label="Concluir ${esc(r.titulo)}">✓</button>`
+          ? `<button class="ok-btn" data-concluir="${r.id}" data-dica="Marcar como concluído (sai da lista de abertos)" aria-label="Concluir ${esc(r.titulo)}">✓</button>`
           : `<span class="ok-btn feito" aria-hidden="true">✓</span>`}
         <span class="pend-icone" aria-hidden="true">${icone}</span>
         <div class="pend-corpo">
@@ -511,7 +513,7 @@
         </div>
         <span class="pend-data ${atras ? "atrasada" : ""}">${r.data_prevista
           ? `${fmtDataCurta(r.data_prevista)}<small>${r.hora ? `${horaTxt(r.hora)} · ` : ""}${atras ? "atrasado" : emDias(r.data_prevista)}</small>` : ""}</span>
-        <button class="btn icone" data-editar="${r.id}" title="Editar" aria-label="Editar ${esc(r.titulo)}">✎</button>
+        <button class="btn icone" data-editar="${r.id}" data-dica="Abrir para editar: prazo, etiqueta, status, observação, anexos (e duplicar ou excluir)" aria-label="Editar ${esc(r.titulo)}">✎</button>
       </li>`;
   }
 
@@ -524,13 +526,22 @@
   }
 
   // Botão "+ Novo ▾": um só botão para tudo que se lança num projeto (o mesmo na Central e no projeto)
-  const ITENS_NOVO = [["compra", "Compra"], ["servico", "Serviço"], ["despesa", "Despesa"], ["tarefa", "Tarefa"], ["lembrete", "Lembrete"], ["agendamento", "Agendamento"], ["etapa", "Etapa do cronograma"], ["nota", "Outro registro…"]];
+  const ITENS_NOVO = [
+    ["compra", "Compra", "Material ou equipamento comprado: valor, fornecedor e previsão de entrega (entra no custo)"],
+    ["servico", "Serviço", "Serviço contratado de terceiros (entra no custo)"],
+    ["despesa", "Despesa", "Outro gasto do projeto: frete, viagem, taxa… (entra no custo)"],
+    ["tarefa", "Tarefa", "Algo a fazer, com prazo se quiser; aparece nos afazeres do projeto"],
+    ["lembrete", "Lembrete", "Aviso com data; fica na coluna de lembretes, fora do cronograma"],
+    ["agendamento", "Agendamento", "Compromisso com dia e hora: visita, reunião, descarga…"],
+    ["etapa", "Etapa do cronograma", "Fase da obra com início e término; vira uma barra no cronograma"],
+    ["nota", "Outro registro…", "Entrega, marco, reunião, problema, documento, contato ou nota"],
+  ];
   const novoRegistroDe = (tipo) => ({ tipo, ...(tipo === "lembrete" || tipo === "agendamento" ? { data_prevista: hojeISO() } : tipo === "etapa" ? { data_inicio: hojeISO() } : {}) });
   const menuNovo = (id, primario) => `
     <details class="menu-novo" id="${id}">
-      <summary class="btn ${primario ? "primario" : ""}">+ Novo <span class="seta" aria-hidden="true">▾</span></summary>
+      <summary class="btn ${primario ? "primario" : ""}" data-dica="Lançar algo novo: compra, serviço, despesa, tarefa, lembrete, agendamento, etapa…">+ Novo <span class="seta" aria-hidden="true">▾</span></summary>
       <div class="menu" role="menu">
-        ${ITENS_NOVO.map(([t, n]) => `<button type="button" role="menuitem" data-novo="${t}"><i aria-hidden="true">${t === "nota" ? "＋" : TIPOS[t][1]}</i>${n}</button>`).join("")}
+        ${ITENS_NOVO.map(([t, n, d]) => `<button type="button" role="menuitem" data-novo="${t}" data-dica="${d}"><i aria-hidden="true">${t === "nota" ? "＋" : TIPOS[t][1]}</i>${n}</button>`).join("")}
       </div>
     </details>`;
   function ligarMenuNovo(id, abrir) {
@@ -573,7 +584,7 @@
     const pctTarefas = s.tarefas ? Math.round((s.tarefasOk / s.tarefas) * 100) : 0;
     const pctOrc = p.orcamento ? Math.round((s.custo / p.orcamento) * 100) : 0;
     return `
-      <button class="card" data-projeto="${p.id}" aria-label="Abrir projeto ${esc(p.nome)}">
+      <button class="card" data-projeto="${p.id}" aria-label="Abrir projeto ${esc(p.nome)}" data-dica="Abrir o projeto: registros, afazeres, lembretes, cronograma e custos">
         <div class="card-topo">
           <span class="status s-${p.status}">${STATUS_PROJ[p.status] || p.status}</span>
           ${s.atrasados ? `<span class="pilula-alerta alerta">${s.atrasados} atrasado${s.atrasados > 1 ? "s" : ""}</span>` : ""}
@@ -604,7 +615,7 @@
 
   function telaProjeto(id) {
     const p = estado.projetos.find((x) => x.id === id);
-    if (!p) { app.innerHTML = `<a class="voltar" href="#/">← Voltar</a><div class="vazio-grande">Projeto não encontrado.</div>`; return; }
+    if (!p) { app.innerHTML = `<a class="voltar" href="#/" data-dica="Voltar para a Central de projetos">← Voltar</a><div class="vazio-grande">Projeto não encontrado.</div>`; return; }
     const s = resumo(p);
     const saldo = p.orcamento ? p.orcamento - s.custo : null;
 
@@ -621,9 +632,11 @@
     const proxBase = s.proximos.find((r) => !ehLembrete(r));
 
     const contTipo = Object.fromEntries(Object.keys(TIPOS).map((t) => [t, base.filter((r) => r.tipo === t).length]));
+    const dicaTipo = (k, n) => ({ todos: "Mostrar todos os registros do projeto (os lembretes ficam na coluna da direita)", abertos: "Só o que está pendente, em andamento ou atrasado" }[k]
+      || `Mostrar só os registros do tipo ${n}`);
     const chipsTipo = [["todos", "Todos", base.length], ["abertos", "Abertos", base.filter((r) => ABERTOS.includes(r.status)).length],
       ...Object.entries(TIPOS).filter(([t]) => contTipo[t]).map(([t, [n]]) => [t, n, contTipo[t]])]
-      .map(([k, n, c]) => `<button class="chip ${estado.filtroTipo === k ? "ativo" : ""}" data-tipo="${k}">${n}<span class="n">${c}</span></button>`).join("");
+      .map(([k, n, c]) => `<button class="chip ${estado.filtroTipo === k ? "ativo" : ""}" data-tipo="${k}" data-dica="${dicaTipo(k, n)}">${n}<span class="n">${c}</span></button>`).join("");
 
     const termo = estado.buscaReg.toLowerCase();
     const regs = base.filter((r) => {
@@ -646,7 +659,7 @@
     const rascunhos = guardarRascunhos(p.id);
 
     app.innerHTML = `
-      <a class="voltar" href="#/">← Todos os projetos</a>
+      <a class="voltar" href="#/" data-dica="Voltar para a Central de projetos">← Todos os projetos</a>
       <div class="cab-projeto">
         <div>
           <h1>${esc(p.nome)}</h1>
@@ -659,12 +672,12 @@
           ${estado.comProcessos ? `
           <div class="processo-atual">
             <span class="rot">Processo atual</span>
-            <select id="processo-projeto" aria-label="Processo atual">${opcoesProcesso(p.processo_id, true)}</select>
+            <select id="processo-projeto" aria-label="Processo atual" data-dica="Em que etapa o projeto está agora. Troque aqui; “Outro…” cria uma etapa nova e “Editar lista…” muda a lista">${opcoesProcesso(p.processo_id, true)}</select>
             ${p.processo_id && p.processo_desde ? `<span class="fraco">desde ${fmtData(p.processo_desde)}${diasAte(p.processo_desde) < 0 ? ` · ${emDias(p.processo_desde)}` : ""}</span>` : ""}
           </div>` : ""}
         </div>
         <div class="acoes">
-          <button class="btn" id="editar-projeto">Editar projeto</button>
+          <button class="btn" id="editar-projeto" data-dica="Alterar nome, cliente, status, processo, datas, orçamento e descrição (é aqui também que se exclui o projeto)">Editar projeto</button>
           ${menuNovo("novo-projeto-item", true)}
         </div>
       </div>
@@ -686,7 +699,7 @@
           <form class="anota" id="anota-form" autocomplete="off">
             <span class="anota-icone" aria-hidden="true">📝</span>
             <input id="anota-input" data-projeto="${p.id}" placeholder="Anotar o que aconteceu… (Enter salva como nota de hoje)" aria-label="Anotação rápida" maxlength="500" />
-            <button type="submit" class="btn">Anotar</button>
+            <button type="submit" class="btn" data-dica="Grava o texto como uma nota de hoje neste projeto (ou aperte Enter no campo)">Anotar</button>
           </form>
           ${regs.length ? `
           <div class="tabela-wrap"><table>
@@ -698,27 +711,27 @@
           <section class="painel painel-afazeres">
             <header>
               <h2>☑ Afazeres</h2>
-              ${s.tarefas ? `<span class="afz-prog" title="Concluídos / total">${s.tarefasOk}/${s.tarefas}</span>` : ""}
+              ${s.tarefas ? `<span class="afz-prog" data-dica="Afazeres feitos / total do projeto">${s.tarefasOk}/${s.tarefas}</span>` : ""}
             </header>
             ${s.tarefas ? `<div class="afz-barra" aria-hidden="true"><i style="width:${pctAfz}%"></i></div>` : ""}
             ${afzAbertos.length ? `<ul class="lista-afz">${afzAbertos.map(itemAfazer).join("")}</ul>`
               : `<div class="vazio afz-vazio">${tarefas.length ? "Tudo feito por aqui. 👍" : "Nenhum afazer ainda. Escreva abaixo e aperte Enter."}</div>`}
             <form class="afz-novo" id="afz-novo" autocomplete="off">
               <input id="afz-input" data-projeto="${p.id}" placeholder="Adicionar afazer… (Enter)" aria-label="Novo afazer" maxlength="200" />
-              <button type="submit" class="btn" title="Adicionar afazer" aria-label="Adicionar afazer">+</button>
+              <button type="submit" class="btn" data-dica="Adicionar o afazer digitado (ou aperte Enter no campo)" aria-label="Adicionar afazer">+</button>
             </form>
             <div class="afz-previa" id="afz-previa" aria-live="polite"></div>
             ${afzFechados.length ? `
               ${estado.verAfazeresOk ? `<ul class="lista-afz fechados">${afzFechados.map(itemAfazer).join("")}</ul>` : ""}
-              <button class="mais-itens" id="ver-afazeres-ok">${estado.verAfazeresOk ? "Ocultar concluídos" : `Ver concluídos (${afzFechados.length})`}</button>` : ""}
+              <button class="mais-itens" id="ver-afazeres-ok" data-dica="${estado.verAfazeresOk ? "Esconder os afazeres já feitos" : "Mostrar os afazeres já feitos (desmarque um para reabrir)"}">${estado.verAfazeresOk ? "Ocultar concluídos" : `Ver concluídos (${afzFechados.length})`}</button>` : ""}
           </section>
           <section class="painel painel-lembretes">
-            <header><h2>🔔 Lembretes</h2><div class="dir"><button class="btn" id="lembrete-lateral">+ Lembrete</button></div></header>
+            <header><h2>🔔 Lembretes</h2><div class="dir"><button class="btn" id="lembrete-lateral" data-dica="Criar um lembrete com data para este projeto">+ Lembrete</button></div></header>
             ${lembAbertos.length ? `<ul class="lista-pend">${lembAbertos.map((r) => itemPend(r, true)).join("")}</ul>`
               : `<div class="vazio">${lembretes.length ? "Nenhum lembrete em aberto." : "Nenhum lembrete neste projeto."}</div>`}
             ${lembFechados.length ? `
               ${estado.verLembretesOk ? `<ul class="lista-pend">${lembFechados.map((r) => itemPend(r, true)).join("")}</ul>` : ""}
-              <button class="mais-itens" id="ver-lembretes-ok">${estado.verLembretesOk ? "Ocultar concluídos" : `Ver concluídos (${lembFechados.length})`}</button>` : ""}
+              <button class="mais-itens" id="ver-lembretes-ok" data-dica="${estado.verLembretesOk ? "Esconder os lembretes já concluídos" : "Mostrar os lembretes já concluídos"}">${estado.verLembretesOk ? "Ocultar concluídos" : `Ver concluídos (${lembFechados.length})`}</button>` : ""}
           </section>
           <section class="painel painel-prazos">
             <header><h2>Prazos e pendências</h2></header>
@@ -825,8 +838,8 @@
     return `
       <li class="afz ${aberto ? "" : "feito"}">
         <input type="checkbox" class="afz-check" data-afz="${r.id}" ${feito ? "checked" : ""}
-          aria-label="${aberto ? "Concluir" : "Reabrir"}: ${esc(r.titulo)}" title="${aberto ? "Marcar como feito" : "Reabrir"}" />
-        <button type="button" class="afz-texto" data-editar="${r.id}" title="Abrir para editar (prazo, etiqueta, observação…)">
+          aria-label="${aberto ? "Concluir" : "Reabrir"}: ${esc(r.titulo)}" data-dica="${aberto ? "Marcar como feito" : "Desmarcar para reabrir o afazer"}" />
+        <button type="button" class="afz-texto" data-editar="${r.id}" data-dica="Abrir para editar: prazo, etiqueta, observação, anexos (e duplicar ou excluir)">
           <span class="afz-t">${esc(r.titulo)}</span>${etq(r.etiqueta)}
           ${meta ? `<span class="afz-meta">${meta}</span>` : ""}
           ${r.observacao ? `<span class="afz-obs">${esc(r.observacao)}</span>` : ""}
@@ -1011,12 +1024,12 @@
   }
   const etapasNoDia = (c, iso) => c.etapas.filter((e) => inicioDe(e) <= iso && iso <= fimDe(e));
   const pontuaisNoDia = (c, iso) => c.itens.filter((r) => !ehEtapa(r) && fimDe(r) === iso).sort(porPrazo);
-  const contador = (cls, n, texto) => `<span class="crono-conta ${cls} ${n ? "" : "zero"}"><b>${n}</b>${texto}</span>`;
+  const contador = (cls, n, texto, d) => `<span class="crono-conta ${cls} ${n ? "" : "zero"}" data-dica="${d}"><b>${n}</b>${texto}</span>`;
   const contadores = (c) => [
-    contador("c-atraso", c.atrasos.length, c.atrasos.length === 1 ? "atraso" : "atrasos"),
-    contador("c-adiantado", c.adiantados.length, c.adiantados.length === 1 ? "adiantado" : "adiantados"),
-    contador("c-prazo", c.prazos.filter((r) => diasAte(r.data_prevista) <= 7).length, "prazos em 7 dias"),
-    contador("c-agenda", c.agenda.length, c.agenda.length === 1 ? "agendamento" : "agendamentos"),
+    contador("c-atraso", c.atrasos.length, c.atrasos.length === 1 ? "atraso" : "atrasos", "Itens do cronograma que passaram do prazo e ainda estão abertos"),
+    contador("c-adiantado", c.adiantados.length, c.adiantados.length === 1 ? "adiantado" : "adiantados", "Itens concluídos antes do prazo"),
+    contador("c-prazo", c.prazos.filter((r) => diasAte(r.data_prevista) <= 7).length, "prazos em 7 dias", "Itens em aberto com prazo de hoje até daqui a 7 dias (sem contar agendamentos)"),
+    contador("c-agenda", c.agenda.length, c.agenda.length === 1 ? "agendamento" : "agendamentos", "Compromissos marcados de hoje em diante"),
   ].join("");
 
   // Versão compacta: as próximas duas semanas, contadores e o andamento das etapas
@@ -1036,7 +1049,8 @@
         <div class="fbarras">${barras}</div><div class="fpontos">${pontos}</div></div>`;
     };
     return `
-      <section class="painel crono compacto" id="crono" tabindex="0" role="button" aria-expanded="false" aria-label="Abrir o cronograma completo">
+      <section class="painel crono compacto" id="crono" tabindex="0" role="button" aria-expanded="false" aria-label="Abrir o cronograma completo"
+        data-dica="Clique para abrir o cronograma completo: calendário do mês, linha do tempo, atrasos e adiantamentos">
         <header>
           <h2>📅 Cronograma</h2>
           <div class="crono-contas">${contadores(c)}</div>
@@ -1070,20 +1084,20 @@
         <header>
           <h2>📅 Cronograma</h2>
           <div class="chips" role="tablist">
-            <button class="chip ${vista === "mes" ? "ativo" : ""}" data-crono-vista="mes" role="tab" aria-selected="${vista === "mes"}">Mês</button>
-            <button class="chip ${vista === "linha" ? "ativo" : ""}" data-crono-vista="linha" role="tab" aria-selected="${vista === "linha"}">Linha do tempo</button>
+            <button class="chip ${vista === "mes" ? "ativo" : ""}" data-crono-vista="mes" role="tab" aria-selected="${vista === "mes"}" data-dica="Calendário do mês com etapas, prazos e agendamentos (o + de cada dia agenda)">Mês</button>
+            <button class="chip ${vista === "linha" ? "ativo" : ""}" data-crono-vista="linha" role="tab" aria-selected="${vista === "linha"}" data-dica="Etapas em barras ao longo do tempo, com atrasos e conclusões marcados">Linha do tempo</button>
           </div>
           ${vista === "mes" ? `
           <div class="crono-nav">
-            <button class="btn icone" data-crono-mes="-1" aria-label="Mês anterior">‹</button>
+            <button class="btn icone" data-crono-mes="-1" aria-label="Mês anterior" data-dica="Mês anterior">‹</button>
             <b>${nomeMes(mes)}</b>
-            <button class="btn icone" data-crono-mes="1" aria-label="Próximo mês">›</button>
-            <button class="btn" data-crono-mes="0">Hoje</button>
+            <button class="btn icone" data-crono-mes="1" aria-label="Próximo mês" data-dica="Próximo mês">›</button>
+            <button class="btn" data-crono-mes="0" data-dica="Voltar para o mês atual">Hoje</button>
           </div>` : ""}
           <div class="dir">
-            <button class="btn primario" id="crono-agendar">+ Agendar</button>
-            <button class="btn" id="crono-etapa">+ Etapa</button>
-            <button class="btn" id="crono-fechar" aria-expanded="true">Recolher <span aria-hidden="true">▴</span></button>
+            <button class="btn primario" id="crono-agendar" data-dica="Marcar um compromisso com dia e hora (visita, reunião, descarga…)">+ Agendar</button>
+            <button class="btn" id="crono-etapa" data-dica="Criar uma fase da obra com início e término (vira uma barra no cronograma)">+ Etapa</button>
+            <button class="btn" id="crono-fechar" aria-expanded="true" data-dica="Voltar ao cronograma compacto (próximas duas semanas)">Recolher <span aria-hidden="true">▴</span></button>
           </div>
         </header>
         <div class="crono-corpo">
@@ -1095,7 +1109,7 @@
             ${bloco("Adiantamentos", "b-adiantado", c.adiantados.map((r) => item(r, `${plural(-desvioDias(r), "dia", "dias")} antes do prazo`)), "Nenhum item concluído antes do prazo.")}
             ${bloco("Próximos prazos (30 dias)", "b-prazo", c.prazos.map((r) => item(r, `${fmtDataCurta(r.data_prevista)} · ${emDias(r.data_prevista)}`)), "Nenhum prazo nos próximos 30 dias.")}
             ${bloco("Agendamentos", "b-agenda", c.agenda.map((r) => item(r, `${fmtDataCurta(r.data_prevista)}${r.hora ? ` às ${horaTxt(r.hora)}` : ""} · ${emDias(r.data_prevista)}`)), "Nada agendado.",
-              `<button type="button" class="mais-itens" id="crono-agendar-2">+ Agendar</button>`)}
+              `<button type="button" class="mais-itens" id="crono-agendar-2" data-dica="Marcar um compromisso com dia e hora">+ Agendar</button>`)}
           </aside>
         </div>
       </section>`;
@@ -1120,7 +1134,7 @@
         <i aria-hidden="true">${TIPOS[r.tipo]?.[1] || "•"}</i>${r.hora ? `<b>${horaTxt(r.hora)}</b>` : ""}<span>${esc(r.titulo)}</span></button>`).join("");
       return `<div class="m-dia ${iso.slice(0, 7) !== mes.slice(0, 7) ? "fora" : ""} ${iso === hoje ? "hoje" : ""} ${d.getDay() % 6 === 0 ? "fds" : ""}" data-dia="${iso}">
         <div class="m-num"><span>${d.getDate()}</span><button type="button" class="m-add" data-agendar="${iso}" title="Agendar em ${fmtData(iso)}" aria-label="Agendar em ${fmtData(iso)}">+</button></div>
-        ${barras}${itens}${mais ? `<button type="button" class="m-mais" data-dia-ver="${iso}">+${mais} mais</button>` : ""}
+        ${barras}${itens}${mais ? `<button type="button" class="m-mais" data-dia-ver="${iso}" data-dica="Ver tudo o que há neste dia">+${mais} mais</button>` : ""}
       </div>`;
     };
     return `<div class="mes-grade">
@@ -1179,7 +1193,7 @@
   function verDia(c, iso, projeto_id) {
     const itens = [...etapasNoDia(c, iso), ...pontuaisNoDia(c, iso)];
     abrirModal(`Dia ${fmtData(iso)}`, `
-      <ul class="lista-dia cheio">${itens.map((r) => `<li><button type="button" class="cl-item" data-reg-dia="${r.id}">
+      <ul class="lista-dia cheio">${itens.map((r) => `<li><button type="button" class="cl-item" data-reg-dia="${r.id}" data-dica="Abrir para editar">
         <i class="cl-ponto ${situacao(r)}"></i><span class="cl-t">${TIPOS[r.tipo]?.[1] || "•"} ${esc(r.titulo)}</span><small>${r.hora ? horaTxt(r.hora) + " · " : ""}${SITUACAO[situacao(r)]}</small></button></li>`).join("")}</ul>`,
       () => { editarRegistro({ projeto_id, tipo: "agendamento", data_prevista: iso }); return false; },
       { botao: "+ Agendar neste dia" });
@@ -1237,10 +1251,10 @@
       <td class="num">${r.valor != null ? moeda(r.valor) : "<span class='fraco'>—</span>"}</td>
       <td class="data">${fmtData(r.data_evento)}</td>
       <td class="data ${atrasado(r) ? "atrasada" : ""}">${r.data_prevista ? fmtData(r.data_prevista) : "—"}</td>
-      <td><select class="status-inline s-${r.status}" data-status-reg="${r.id}" aria-label="Status">${opcoes}</select></td>
+      <td><select class="status-inline s-${r.status}" data-status-reg="${r.id}" aria-label="Status" data-dica="Trocar o status deste registro (grava na hora)">${opcoes}</select></td>
       <td class="acoes-linha">
-        <button class="btn icone" data-editar="${r.id}" title="Editar" aria-label="Editar">✎</button>
-        <button class="btn icone" data-excluir="${r.id}" title="Excluir" aria-label="Excluir">🗑</button>
+        <button class="btn icone" data-editar="${r.id}" aria-label="Editar" data-dica="Abrir para editar: datas, valor, fornecedor, observação, anexos (e duplicar)">✎</button>
+        <button class="btn icone" data-excluir="${r.id}" aria-label="Excluir" data-dica="Excluir este registro (pede confirmação)">🗑</button>
       </td>
     </tr>`;
   }
@@ -1270,7 +1284,11 @@
     enviar.textContent = opcoes.botao || "Salvar";
     enviar.classList.toggle("primario", !opcoes.perigo);
     enviar.classList.toggle("perigo-cheio", !!opcoes.perigo);
+    const tecla = MAC ? "⌘" : "Ctrl";
+    enviar.dataset.dica = opcoes.perigo ? "Apaga de vez. Não dá para desfazer." : `Gravar e fechar (${tecla}+Enter)`;
+    outro.dataset.dica = `Grava e já abre um novo no mesmo projeto e tipo, com o mesmo fornecedor e a mesma data (${tecla}+Shift+Enter)`;
     outro.hidden = !opcoes.aoOutro;
+    dica.esconder();
     form.onsubmit = async (e) => {
       e.preventDefault();
       const deNovo = e.submitter === outro && opcoes.aoOutro;
@@ -1308,7 +1326,7 @@
       ${p.id ? `
       <div class="zona-perigo cheio">
         <div><b>Excluir projeto</b><span>Apaga o projeto e todos os registros dele. Não dá para desfazer.</span></div>
-        <button type="button" class="btn perigo" id="excluir-projeto">Excluir projeto…</button>
+        <button type="button" class="btn perigo" id="excluir-projeto" data-dica="Apagar o projeto e todos os registros dele. Antes, pede para digitar o nome do projeto">Excluir projeto…</button>
       </div>` : ""}`,
       async (f) => tentar(async () => {
         let processo = {};
@@ -1368,9 +1386,9 @@
       return `<li data-id="${x.id || ""}" data-usos="${n}">
         <input value="${esc(x.nome)}" aria-label="Nome do processo" />
         <span class="usos">${n ? `${n} projeto${n > 1 ? "s" : ""}` : ""}</span>
-        <button type="button" class="btn icone" data-mover="-1" title="Subir" aria-label="Subir">↑</button>
-        <button type="button" class="btn icone" data-mover="1" title="Descer" aria-label="Descer">↓</button>
-        <button type="button" class="btn icone" data-tirar title="Excluir" aria-label="Excluir">🗑</button>
+        <button type="button" class="btn icone" data-mover="-1" aria-label="Subir" data-dica="Subir na lista">↑</button>
+        <button type="button" class="btn icone" data-mover="1" aria-label="Descer" data-dica="Descer na lista">↓</button>
+        <button type="button" class="btn icone" data-tirar aria-label="Excluir" data-dica="Tirar da lista (os projetos nesse processo ficam sem processo definido)">🗑</button>
       </li>`;
     };
     const removidos = [];
@@ -1379,7 +1397,7 @@
       <ul class="lista-proc cheio" id="lista-proc">${estado.processos.map(linha).join("")}</ul>
       <div class="add-proc cheio">
         <input id="novo-proc" placeholder="Novo processo, ex: Aguardando vistoria da prefeitura" aria-label="Novo processo" />
-        <button type="button" class="btn" id="add-proc">+ Adicionar</button>
+        <button type="button" class="btn" id="add-proc" data-dica="Pôr o processo digitado no fim da lista (só grava ao clicar em Salvar)">+ Adicionar</button>
       </div>`,
       async () => {
         const linhas = [...$("#lista-proc").children];
@@ -1463,7 +1481,7 @@
       ${fixo ? `
       <div class="campo cheio projeto-fixo" id="projeto-fixo">
         <span>Projeto</span>
-        <div class="pf-linha"><b>${esc(projetos[r.projeto_id])}</b><button type="button" class="btn fantasma" id="trocar-projeto">Trocar…</button></div>
+        <div class="pf-linha"><b>${esc(projetos[r.projeto_id])}</b><button type="button" class="btn fantasma" id="trocar-projeto" data-dica="Mover este registro para outro projeto">Trocar…</button></div>
         ${sel("projeto_id", projetos, r.projeto_id)}
       </div>` : campo("Projeto", sel("projeto_id", projetos, r.projeto_id), true)}
       ${campo("Título *", inp("titulo", r.titulo, "text", `required placeholder="${exemplo}"`), true)}
@@ -1485,12 +1503,12 @@
       <div class="campo cheio bloco-anexos">
         <span>Anexos</span>
         <ul class="lista-anexos" id="lista-anexos"></ul>
-        <label class="btn anexar">📎 Anexar arquivos<input type="file" id="arquivos" multiple /></label>
+        <label class="btn anexar" data-dica="Escolher fotos, PDFs, planilhas ou documentos (até 50 MB cada); sobem ao salvar">📎 Anexar arquivos<input type="file" id="arquivos" multiple /></label>
       </div>
       ${r.id ? `
       <div class="acoes-reg cheio">
-        <button type="button" class="btn" id="reg-duplicar" title="Abre um registro novo igual a este (sem os anexos), para ajustar e salvar">⧉ Duplicar</button>
-        <button type="button" class="btn perigo" id="reg-excluir">🗑 Excluir</button>
+        <button type="button" class="btn" id="reg-duplicar" data-dica="Abre um registro novo igual a este (sem os anexos), para ajustar e salvar">⧉ Duplicar</button>
+        <button type="button" class="btn perigo" id="reg-excluir" data-dica="Excluir este registro e os anexos dele (pede confirmação)">🗑 Excluir</button>
       </div>` : ""}`,
       async (f) => {
         const dados = {};
@@ -1551,8 +1569,8 @@
     const listaAnexos = $("#lista-anexos");
     const desenharAnexos = () => {
       listaAnexos.innerHTML = [
-        ...mantidos.map((a, i) => `<li>${botaoAnexo(a, `m:${i}`)}<small>${tamanhoArq(a.tamanho)}</small><button type="button" class="btn icone" data-tirar-anexo="m:${i}" title="Remover" aria-label="Remover ${esc(a.nome)}">×</button></li>`),
-        ...novos.map((f, i) => `<li class="novo"><span class="anexo"><i aria-hidden="true">${iconeArq(f.type)}</i><span>${esc(f.name)}</span></span><small>${tamanhoArq(f.size)} · novo</small><button type="button" class="btn icone" data-tirar-anexo="n:${i}" title="Remover" aria-label="Remover ${esc(f.name)}">×</button></li>`),
+        ...mantidos.map((a, i) => `<li>${botaoAnexo(a, `m:${i}`)}<small>${tamanhoArq(a.tamanho)}</small><button type="button" class="btn icone" data-tirar-anexo="m:${i}" data-dica="Tirar este arquivo do registro (só é apagado de vez ao salvar)" aria-label="Remover ${esc(a.nome)}">×</button></li>`),
+        ...novos.map((f, i) => `<li class="novo"><span class="anexo"><i aria-hidden="true">${iconeArq(f.type)}</i><span>${esc(f.name)}</span></span><small>${tamanhoArq(f.size)} · novo</small><button type="button" class="btn icone" data-tirar-anexo="n:${i}" data-dica="Desistir de anexar este arquivo" aria-label="Remover ${esc(f.name)}">×</button></li>`),
       ].join("") || `<li class="vazio-anexos">Nenhum arquivo.</li>`;
     };
     desenharAnexos();
@@ -1603,6 +1621,101 @@
     try { await fn(); toast(msgOk); await recarregar(); return true; }
     catch (e) { console.error(e); toast("Erro: " + (e.message || e)); return false; }
   }
+
+  // ------------------------------------------------------------------
+  // Dicas flutuantes: parando o mouse num botão (ou chegando nele pelo Tab), aparece o que ele faz.
+  // O texto vem de data-dica; um title também serve (vira data-dica, para não abrir junto a dica do navegador).
+  // ------------------------------------------------------------------
+  const dica = (() => {
+    const el = document.createElement("div");
+    el.className = "dica"; el.id = "dica"; el.setAttribute("role", "tooltip");
+    document.body.append(el);
+    let alvo = null, pendente = null, timer = 0, escondidaEm = 0, px = 0, py = 0;
+
+    const textoDe = (t) => {
+      if (t.hasAttribute("title")) { if (!t.dataset.dica) t.dataset.dica = t.getAttribute("title"); t.removeAttribute("title"); }
+      return (t.dataset.dica || "").trim();
+    };
+    function posicionar(t, noPonteiro) {
+      // alvo grande (card do projeto, cronograma): a dica acompanha o ponteiro, não a borda do elemento
+      const r = noPonteiro ? { left: px, right: px, top: py - 6, bottom: py + 20, width: 0 } : t.getBoundingClientRect();
+      const d = el.getBoundingClientRect(), m = 8, seta = 9;
+      // itens do menu "+ Novo": a dica vai ao lado do menu, para não cobrir os outros itens
+      const menu = t.closest(".menu")?.getBoundingClientRect();
+      if (menu && menu.left - d.width - seta >= m) {
+        el.style.top = `${Math.round(Math.max(m, r.top + r.height / 2 - d.height / 2))}px`;
+        el.style.left = `${Math.round(menu.left - d.width - seta)}px`;
+        el.dataset.lado = "esq";
+        return;
+      }
+      let top = r.top - d.height - seta, lado = "cima";
+      if (top < m) { top = r.bottom + seta; lado = "baixo"; }
+      const centro = r.left + r.width / 2;
+      const left = Math.max(m, Math.min(centro - d.width / 2, innerWidth - d.width - m));
+      el.style.top = `${Math.round(top)}px`;
+      el.style.left = `${Math.round(left)}px`;
+      el.style.setProperty("--seta-x", `${Math.round(Math.max(12, Math.min(centro - left, d.width - 12)))}px`);
+      el.dataset.lado = lado;
+    }
+    function mostrar(t, noPonteiro) {
+      const texto = textoDe(t);
+      if (!texto || !t.isConnected) return;
+      // dentro do formulário (modal), a dica tem que estar no mesmo "andar" que ele para aparecer por cima
+      const casa = t.closest("dialog") || document.body;
+      if (el.parentNode !== casa) casa.append(el);
+      el.textContent = texto;
+      el.classList.add("aberta");
+      posicionar(t, noPonteiro);
+      el.classList.add("on");
+      alvo = t; pendente = null; t.setAttribute("aria-describedby", "dica");
+    }
+    function esconder() {
+      clearTimeout(timer); pendente = null;
+      if (!alvo && !el.classList.contains("aberta")) return;
+      alvo?.removeAttribute("aria-describedby");
+      alvo = null; escondidaEm = Date.now();
+      el.classList.remove("on", "aberta");
+    }
+    function agendar(t, noPonteiro) {
+      clearTimeout(timer);
+      // passando de um botão para o vizinho, a próxima dica já vem sem esperar
+      const espera = Date.now() - escondidaEm < 400 ? 60 : 450;
+      pendente = t;
+      timer = setTimeout(() => mostrar(t, noPonteiro), espera);
+    }
+    const achar = (n) => n instanceof Element ? n.closest("[data-dica], [title]") : null;
+
+    document.addEventListener("pointermove", (e) => { px = e.clientX; py = e.clientY; }, { passive: true });
+    document.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return; // no celular não há "parar o mouse em cima"
+      const t = achar(e.target);
+      if (t === alvo || (t && t === pendente)) return;
+      esconder();
+      if (!t) return;
+      px = e.clientX; py = e.clientY;
+      const r = t.getBoundingClientRect();
+      agendar(t, r.height > 90 || r.width > 420);
+    });
+    document.addEventListener("pointerout", (e) => {
+      const t = achar(e.target);
+      if (!t || t.contains(e.relatedTarget)) return;
+      if (t === alvo || t === pendente) esconder();
+    });
+    document.addEventListener("focusin", (e) => {
+      const t = achar(e.target);
+      if (t && t.matches(":focus-visible")) { esconder(); agendar(t, false); }
+    });
+    document.addEventListener("focusout", () => { if (!(alvo || pendente)?.matches(":hover")) esconder(); });
+    // clicar, digitar, rolar ou trocar de janela fecha a dica
+    ["pointerdown", "keydown", "wheel"].forEach((ev) => document.addEventListener(ev, esconder, { capture: true, passive: true }));
+    addEventListener("scroll", esconder, { capture: true, passive: true });
+    addEventListener("resize", esconder);
+    addEventListener("blur", esconder);
+    // a tela foi redesenhada (gravação, tempo real) e o botão sumiu
+    const obs = new MutationObserver(() => { if (alvo && !alvo.isConnected) esconder(); });
+    [app, $("#modal-corpo")].forEach((n) => obs.observe(n, { childList: true }));
+    return { esconder };
+  })();
 
   // ------------------------------------------------------------------
   // Rotas, sessão e tempo real

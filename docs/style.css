@@ -642,3 +642,24 @@ th { color: #8FA0BF; }
   .modal-rodape .atalho { display: none; }
   .anota .btn { display: none; }
 }
+
+/* ---------- Dica flutuante (o que o botão faz), ao parar o mouse ou chegar pelo Tab ---------- */
+.dica {
+  position: fixed; z-index: 100; top: 0; left: 0; display: none;
+  max-width: min(300px, calc(100vw - 16px)); padding: 7px 11px;
+  background: #0E1526; color: var(--texto); border: 1px solid var(--linha2); border-radius: 9px;
+  font: 500 12.5px/1.4 var(--f-b); letter-spacing: 0; text-align: left; white-space: normal; overflow-wrap: anywhere;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
+  pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s;
+}
+.dica.aberta { display: block; }
+.dica.on { opacity: 1; transform: none; }
+.dica::after {
+  content: ""; position: absolute; left: calc(var(--seta-x, 50%) - 5px);
+  width: 9px; height: 9px; background: #0E1526; border: 1px solid var(--linha2);
+  transform: rotate(45deg);
+}
+.dica[data-lado="cima"]::after { bottom: -6px; border-width: 0 1px 1px 0; }
+.dica[data-lado="baixo"]::after { top: -6px; border-width: 1px 0 0 1px; }
+.dica[data-lado="esq"]::after { left: auto; right: -6px; top: calc(50% - 5px); border-width: 1px 1px 0 0; }
+@media (hover: none) { .dica { display: none !important; } }
