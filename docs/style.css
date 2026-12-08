@@ -564,3 +564,81 @@ th { color: #8FA0BF; }
 .kpis .kpi .rot, .kpis .kpi .det { color: rgba(255, 255, 255, .88); }
 .kpis .kpi .val { color: #fff; }
 .kpis .kpi:nth-child(4n+3) .rot, .kpis .kpi:nth-child(4n+3) .det, .kpis .kpi:nth-child(4n+3) .val { color: #3A2300; }
+
+/* ---------- Afazeres (checklist das tarefas do projeto, no topo da coluna da direita) ---------- */
+.lateral { display: grid; gap: 16px; align-content: start; }
+.painel-afazeres { --tom: #3EDDAE; }
+.painel-afazeres > header { gap: 8px; }
+.afz-prog { margin-left: auto; font: 600 12px var(--mono); color: var(--suave); }
+.afz-barra { height: 3px; background: var(--linha); }
+.afz-barra > i { display: block; height: 100%; background: var(--acento); transition: width .3s; }
+.lista-afz { list-style: none; margin: 0; padding: 4px 0; }
+.lista-afz.fechados { border-top: 1px solid var(--linha); }
+.afz { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px; padding: 7px 14px; }
+.afz:hover { background: rgba(243, 246, 247, .03); }
+.afz-check {
+  appearance: none; -webkit-appearance: none; flex: none;
+  width: 18px; height: 18px; margin: 1px 0 0; padding: 0;
+  border: 1.5px solid var(--linha2); border-radius: 5px; background: transparent; cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.afz-check:hover { border-color: var(--brand); background-color: rgba(0, 212, 154, .08); }
+.afz-check:focus { box-shadow: none; }
+.afz-check:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+.afz-check:checked {
+  border-color: var(--brand);
+  background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%2304241A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.afz-check:disabled { opacity: .6; cursor: progress; }
+.afz-texto { display: block; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--texto); text-align: left; cursor: pointer; line-height: 1.4; }
+.afz-t { font-weight: 500; overflow-wrap: anywhere; }
+.afz-texto:hover .afz-t { color: var(--brand); }
+.afz-texto .etq { margin-left: 6px; vertical-align: 1px; }
+.afz-meta { display: block; margin-top: 1px; font: 11px var(--mono); color: var(--fraco); }
+.afz-meta .atrasada { color: var(--vermelho); }
+.afz-obs { display: block; margin-top: 2px; font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.afz.feito .afz-t { color: var(--fraco); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fraco) 70%, transparent); }
+.afz.feito .etq, .afz.feito .afz-obs { opacity: .55; }
+.afz-vazio { padding: 18px 16px 10px; font-size: 12.5px; }
+.afz-novo { display: flex; gap: 6px; padding: 6px 12px 12px; }
+.afz-novo input { flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; }
+.afz-novo .btn { padding: 6px 12px; font-size: 15px; }
+/* tela estreita: a coluna da direita vai para baixo dos registros, mas os afazeres ficam no topo */
+@media (max-width: 980px) {
+  .colunas > .lateral { display: contents; }
+  .colunas > .lateral > .painel-afazeres { order: -1; }
+}
+.afz-previa { display: none; margin: -6px 12px 10px; font-size: 11.5px; line-height: 1.4; color: var(--fraco); }
+.afz-novo:focus-within + .afz-previa, .afz-previa.ativa { display: block; }
+.afz-previa.ativa { color: var(--brand-soft); }
+.afz-previa b { color: var(--texto); font-weight: 600; }
+
+/* ---------- Anotação rápida (nota de hoje com uma linha + Enter, no topo dos registros) ---------- */
+.anota { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--linha); background: rgba(79, 195, 247, .04); }
+.anota-icone { font-size: 15px; }
+.anota input { flex: 1; min-width: 0; padding: 8px 12px; }
+.anota .btn { padding: 7px 14px; }
+
+/* ---------- Formulário de registro ---------- */
+/* projeto já definido quando o registro é aberto dentro do projeto ("Trocar…" mostra o seletor) */
+.projeto-fixo { display: grid; gap: 6px; font-size: 12px; color: var(--suave); }
+.projeto-fixo > span { font: 600 12px var(--f-h); color: var(--texto); }
+.projeto-fixo .pf-linha { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 4px 0 12px; border: 1px dashed var(--linha2); border-radius: 10px; }
+.projeto-fixo .pf-linha b { flex: 1; min-width: 0; font: 600 13.5px var(--f-h); color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projeto-fixo .pf-linha .btn { padding: 5px 10px; font-size: 12px; }
+.projeto-fixo select { display: none; }
+.projeto-fixo.trocando .pf-linha { display: none; }
+.projeto-fixo.trocando select { display: block; }
+.acoes-reg { display: flex; gap: 8px; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--linha); }
+/* rodapé: o atalho à esquerda; "Salvar e lançar outro" aparece antes de "Salvar" (no código ele vem depois) */
+.modal-rodape { align-items: center; }
+.modal-rodape .atalho { order: 0; margin-right: auto; font: 11px var(--mono); color: var(--fraco); }
+.modal-rodape [data-fechar] { order: 1; }
+.modal-rodape #modal-outro { order: 2; }
+.modal-rodape #modal-salvar { order: 3; }
+.modal-rodape .btn:disabled { opacity: .6; cursor: progress; }
+@media (max-width: 560px) {
+  .modal-rodape { flex-wrap: wrap; }
+  .modal-rodape .atalho { display: none; }
+  .anota .btn { display: none; }
+}

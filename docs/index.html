@@ -39,8 +39,11 @@
       </header>
       <div id="modal-corpo" class="modal-corpo"></div>
       <footer class="modal-rodape">
+        <span class="atalho" id="modal-atalho">Ctrl+Enter salva</span>
         <button type="button" class="btn fantasma" data-fechar>Cancelar</button>
-        <button type="submit" class="btn primario" value="ok">Salvar</button>
+        <!-- "Salvar" vem antes no código para ser o botão do Enter; o CSS mostra "Salvar e lançar outro" antes dele -->
+        <button type="submit" class="btn primario" value="ok" id="modal-salvar">Salvar</button>
+        <button type="submit" class="btn" value="outro" id="modal-outro" hidden>Salvar e lançar outro</button>
       </footer>
     </form>
   </dialog>

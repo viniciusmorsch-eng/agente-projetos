@@ -635,6 +635,16 @@
     const prazos = [...base.filter(atrasado), ...s.proximos.filter((r) => !ehLembrete(r) && !atrasado(r))].slice(0, 8);
     const crono = dadosCrono(p);
 
+    // afazeres = as tarefas do projeto, em forma de checklist (as do WhatsApp entram aqui também)
+    const tarefas = base.filter((r) => r.tipo === "tarefa");
+    const afzAbertos = tarefas.filter((r) => ABERTOS.includes(r.status)).sort(ordemAfazer);
+    const afzFechados = tarefas.filter((r) => !ABERTOS.includes(r.status))
+      .sort((a, b) => (b.updated_at || b.created_at || "").localeCompare(a.updated_at || a.created_at || ""));
+    const pctAfz = s.tarefas ? Math.round((s.tarefasOk / s.tarefas) * 100) : 0;
+
+    // a tela é redesenhada a cada gravação (e pelo tempo real): guarda o que estava sendo digitado nos campos rápidos
+    const rascunhos = guardarRascunhos(p.id);
+
     app.innerHTML = `
       <a class="voltar" href="#/">← Todos os projetos</a>
       <div class="cab-projeto">
@@ -673,13 +683,35 @@
             <div class="chips">${chipsTipo}</div>
             <div class="dir"><input id="busca-reg" type="search" placeholder="Filtrar…" value="${esc(estado.buscaReg)}" style="width:180px;padding:6px 10px" /></div>
           </header>
+          <form class="anota" id="anota-form" autocomplete="off">
+            <span class="anota-icone" aria-hidden="true">📝</span>
+            <input id="anota-input" data-projeto="${p.id}" placeholder="Anotar o que aconteceu… (Enter salva como nota de hoje)" aria-label="Anotação rápida" maxlength="500" />
+            <button type="submit" class="btn">Anotar</button>
+          </form>
           ${regs.length ? `
           <div class="tabela-wrap"><table>
             <thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor</th><th>Data</th><th>Prazo</th><th>Status</th><th></th></tr></thead>
             <tbody>${regs.map(linhaRegistro).join("")}</tbody>
           </table></div>` : `<div class="vazio">Nenhum registro${base.length ? " neste filtro" : ". Mande uma mensagem pro agente no WhatsApp ou clique em “+ Novo”"}.</div>`}
         </section>
-        <aside style="display:grid;gap:16px">
+        <aside class="lateral">
+          <section class="painel painel-afazeres">
+            <header>
+              <h2>☑ Afazeres</h2>
+              ${s.tarefas ? `<span class="afz-prog" title="Concluídos / total">${s.tarefasOk}/${s.tarefas}</span>` : ""}
+            </header>
+            ${s.tarefas ? `<div class="afz-barra" aria-hidden="true"><i style="width:${pctAfz}%"></i></div>` : ""}
+            ${afzAbertos.length ? `<ul class="lista-afz">${afzAbertos.map(itemAfazer).join("")}</ul>`
+              : `<div class="vazio afz-vazio">${tarefas.length ? "Tudo feito por aqui. 👍" : "Nenhum afazer ainda. Escreva abaixo e aperte Enter."}</div>`}
+            <form class="afz-novo" id="afz-novo" autocomplete="off">
+              <input id="afz-input" data-projeto="${p.id}" placeholder="Adicionar afazer… (Enter)" aria-label="Novo afazer" maxlength="200" />
+              <button type="submit" class="btn" title="Adicionar afazer" aria-label="Adicionar afazer">+</button>
+            </form>
+            <div class="afz-previa" id="afz-previa" aria-live="polite"></div>
+            ${afzFechados.length ? `
+              ${estado.verAfazeresOk ? `<ul class="lista-afz fechados">${afzFechados.map(itemAfazer).join("")}</ul>` : ""}
+              <button class="mais-itens" id="ver-afazeres-ok">${estado.verAfazeresOk ? "Ocultar concluídos" : `Ver concluídos (${afzFechados.length})`}</button>` : ""}
+          </section>
           <section class="painel painel-lembretes">
             <header><h2>🔔 Lembretes</h2><div class="dir"><button class="btn" id="lembrete-lateral">+ Lembrete</button></div></header>
             ${lembAbertos.length ? `<ul class="lista-pend">${lembAbertos.map((r) => itemPend(r, true)).join("")}</ul>`
@@ -704,8 +736,10 @@
           </section>
         </aside>
       </div>`;
+    restaurarRascunhos(rascunhos);
 
     $("#editar-projeto").onclick = () => editarProjeto(p);
+    ligarAnotacao(p);
     ligarMenuNovo("novo-projeto-item", (tipo) => editarRegistro({ projeto_id: p.id, ...novoRegistroDe(tipo) }));
     app.querySelectorAll("[data-tipo]").forEach((b) => b.addEventListener("click", () => { estado.filtroTipo = b.dataset.tipo; telaProjeto(id); }));
     $("#busca-reg").addEventListener("input", (e) => {
@@ -721,8 +755,206 @@
     });
     $("#lembrete-lateral")?.addEventListener("click", () => editarRegistro({ projeto_id: p.id, tipo: "lembrete", data_prevista: hojeISO() }));
     $("#ver-lembretes-ok")?.addEventListener("click", () => { estado.verLembretesOk = !estado.verLembretesOk; telaProjeto(id); });
+    ligarAfazeres(p);
     ligarCrono(p, crono);
     ligarAcoesRegistro();
+  }
+
+  // ------------------------------------------------------------------
+  // Campos rápidos do projeto (afazer novo e anotação): escreve, Enter, já pode escrever o próximo
+  // ------------------------------------------------------------------
+  const CAMPOS_RAPIDOS = ["afz-input", "anota-input"];
+  // a tela é redesenhada a cada gravação e quando chega algo pelo tempo real: o texto em digitação não pode sumir
+  const guardarRascunhos = (projetoId) => CAMPOS_RAPIDOS.map((id) => {
+    const el = document.getElementById(id);
+    return el && el.dataset.projeto === projetoId ? { id, valor: el.value, foco: document.activeElement === el, pos: el.selectionStart } : null;
+  }).filter(Boolean);
+  function restaurarRascunhos(lista) {
+    for (const r of lista) {
+      const el = document.getElementById(r.id); if (!el) continue;
+      el.value = r.valor;
+      if (r.foco) { el.focus({ preventScroll: true }); el.setSelectionRange(r.pos, r.pos); }
+    }
+  }
+  // grava e devolve o campo limpo e com o cursor nele (a tela foi redesenhada: o campo é outro)
+  async function enviarRapido(entrada, gravar) {
+    entrada.disabled = true;
+    const ok = await gravar();
+    const campo = document.getElementById(entrada.id) || entrada;
+    if (ok) { campo.value = ""; campo.dispatchEvent(new Event("input")); }
+    campo.disabled = false;
+    campo.focus({ preventScroll: true });
+    return ok;
+  }
+
+  // Anotação rápida: uma linha + Enter vira uma nota do projeto com a data de hoje (um diário do projeto)
+  function ligarAnotacao(p) {
+    const form = $("#anota-form"), entrada = $("#anota-input");
+    if (!form) return;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const titulo = entrada.value.trim();
+      if (!titulo) { entrada.focus(); return; }
+      // a nota nova tem que aparecer na tabela: sai de um filtro que a esconderia
+      if (!["todos", "nota"].includes(estado.filtroTipo)) estado.filtroTipo = "todos";
+      estado.ultimoProjeto = p.id;
+      // nota é um fato registrado, não uma pendência: entra como concluída (não conta nos "abertos")
+      enviarRapido(entrada, () => tentar(() => api.salvar("registros", {
+        projeto_id: p.id, tipo: "nota", titulo, status: "concluido", data_evento: hojeISO(), dados: {}, origem: "hud",
+      }), "Anotado ✓"));
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Afazeres do projeto (checklist das tarefas)
+  // ------------------------------------------------------------------
+  // urgentes no topo, depois por prazo (sem prazo no fim) e, no empate, na ordem em que foram criados
+  const ordemAfazer = (a, b) => (a.etiqueta === "urgente" ? 0 : 1) - (b.etiqueta === "urgente" ? 0 : 1) ||
+    (a.data_prevista || "9999").localeCompare(b.data_prevista || "9999") || (a.created_at || "").localeCompare(b.created_at || "");
+
+  function itemAfazer(r) {
+    const aberto = ABERTOS.includes(r.status), feito = r.status === "concluido", atras = atrasado(r);
+    const meta = [
+      r.data_prevista && aberto ? `<span class="${atras ? "atrasada" : ""}">${fmtDataCurta(r.data_prevista)} · ${atras ? "atrasado" : emDias(r.data_prevista)}</span>`
+        : atras ? `<span class="atrasada">atrasado</span>` : "",
+      r.status === "em_andamento" ? "em andamento" : "",
+      feito && r.data_conclusao ? `feito em ${fmtDataCurta(r.data_conclusao)}` : "",
+      r.status === "cancelado" ? "cancelado" : "",
+      anexosDe(r).length ? `📎 ${anexosDe(r).length}` : "",
+    ].filter(Boolean).join(" · ");
+    return `
+      <li class="afz ${aberto ? "" : "feito"}">
+        <input type="checkbox" class="afz-check" data-afz="${r.id}" ${feito ? "checked" : ""}
+          aria-label="${aberto ? "Concluir" : "Reabrir"}: ${esc(r.titulo)}" title="${aberto ? "Marcar como feito" : "Reabrir"}" />
+        <button type="button" class="afz-texto" data-editar="${r.id}" title="Abrir para editar (prazo, etiqueta, observação…)">
+          <span class="afz-t">${esc(r.titulo)}</span>${etq(r.etiqueta)}
+          ${meta ? `<span class="afz-meta">${meta}</span>` : ""}
+          ${r.observacao ? `<span class="afz-obs">${esc(r.observacao)}</span>` : ""}
+        </button>
+      </li>`;
+  }
+
+  // Prazo, etiqueta e marcadores de lista escritos no próprio texto do afazer:
+  //   "Emitir ART até 15/12 !urgente" → título "Emitir ART", prazo 15/12, etiqueta urgente
+  //   prazo (só no fim do texto): 15/12, 15/12/27, dia 20, hoje, amanhã, depois de amanhã, sexta(-feira)
+  //   etiqueta (em qualquer lugar): !urgente, !importante, !aguardando ou só a inicial (!u, !i, !a)
+  //   lista colada: "- item", "• item", "1. item", "[ ] item", "[x] item" (este já entra concluído)
+  const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const CONECTOR_FIM = /\s+(?:at[ée]\s+[ao]|para\s+[ao]|pra\s+[ao]|at[ée]|para|pra|prazo:?|em|n[ao]|n[ae]st[ae]|n[ae]ss[ae]|pr[óo]xim[ao]|dia)$/i;
+  const DIA_SEMANA = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
+  const dataValida = (y, m, d) => { const x = new Date(y, m - 1, d); return x.getFullYear() === y && x.getMonth() === m - 1 && x.getDate() === d ? isoDe(x) : null; };
+  const REGRAS_PRAZO = [
+    [/(?:^|\s)(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/, (m, antes, h) => {
+      const [d, mes] = [Number(m[1]), Number(m[2])];
+      // "3/4" sozinho parece medida (eletroduto 3/4), não data: só vale com "até", "para", "dia"…
+      if (m[1].length === 1 && m[2].length === 1 && !m[3] && !CONECTOR_FIM.test(antes)) return null;
+      if (m[3]) return dataValida(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), mes, d);
+      const iso = dataValida(h.getFullYear(), mes, d);
+      // data que já passou há mais de um mês é do ano que vem (em dezembro, "15/01" é janeiro seguinte)
+      return iso && diasAte(iso) < -30 ? dataValida(h.getFullYear() + 1, mes, d) : iso;
+    }],
+    [/(?:^|\s)dia\s+(\d{1,2})$/i, (m, _, h) => {
+      // dia que já passou neste mês é do mês que vem
+      const d = Number(m[1]), mes = d >= h.getDate() ? h : new Date(h.getFullYear(), h.getMonth() + 1, 1);
+      return dataValida(mes.getFullYear(), mes.getMonth() + 1, d);
+    }],
+    [/(?:^|\s)hoje$/i, () => hojeISO()],
+    [/(?:^|\s)depois\s+de\s+amanh[ãa]$/i, () => somaDias(hojeISO(), 2)],
+    [/(?:^|\s)amanh[ãa]$/i, () => somaDias(hojeISO(), 1)],
+    [/(?:^|\s)(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(?:-feira)?$/i, (m, _, h) => {
+      const alvo = DIA_SEMANA[semAcento(m[1].toLowerCase())];
+      return somaDias(hojeISO(), (alvo - h.getDay() + 7) % 7 || 7); // sempre o próximo (nunca hoje)
+    }],
+  ];
+
+  function lerAfazer(texto) {
+    let t = String(texto).trim(), etiqueta = null, concluido = false;
+    t = t.replace(/^(?:[-*•·–]\s+|\d{1,3}[.)]\s+)/, "");
+    t = t.replace(/^\[([ xX✓✔]?)\]\s*/, (_, x) => { concluido = !!x.trim(); return ""; });
+    t = t.replace(/(^|\s)!([a-zà-ú]+)(?=\s|$)/gi, (todo, esp, palavra) => {
+      const k = Object.keys(ETIQUETAS).find((e) => e.startsWith(semAcento(palavra.toLowerCase())));
+      if (!k) return todo;
+      etiqueta = k; return esp;
+    }).replace(/\s{2,}/g, " ").trim();
+    let data_prevista = null;
+    const h = parseData(hojeISO());
+    for (const [re, achar] of REGRAS_PRAZO) {
+      const m = t.match(re); if (!m) continue;
+      let resto = t.slice(0, m.index).trimEnd();
+      const iso = achar(m, resto, h); if (!iso) continue;
+      for (let i = 0; i < 3 && CONECTOR_FIM.test(resto); i++) resto = resto.replace(CONECTOR_FIM, "");
+      if (resto.trim()) { t = resto.trim(); data_prevista = iso; }
+      break;
+    }
+    return { titulo: t, data_prevista, etiqueta, concluido };
+  }
+
+  // o que o texto digitado vai virar, mostrado embaixo do campo antes de apertar Enter
+  function previaAfazer(texto) {
+    if (!texto.trim()) return "";
+    const it = lerAfazer(texto);
+    const partes = [
+      it.data_prevista ? `prazo ${DSEM[parseData(it.data_prevista).getDay()]}, ${fmtData(it.data_prevista)} (${emDias(it.data_prevista)})` : "",
+      it.etiqueta ? ETIQUETAS[it.etiqueta] : "",
+      it.concluido ? "já concluído" : "",
+    ].filter(Boolean);
+    return partes.length ? `→ <b>${esc(it.titulo)}</b> · ${partes.join(" · ")}` : "";
+  }
+  const DICA_AFAZER = "15/12, dia 20, amanhã ou sexta no fim viram prazo · !u urgente · !i importante · !a aguardando · cole uma lista para criar vários de uma vez";
+
+  // cria um ou vários afazeres (uma linha = um afazer)
+  async function criarAfazeres(p, linhas) {
+    const itens = linhas.map(lerAfazer).filter((x) => x.titulo);
+    if (!itens.length) return false;
+    if (itens.length > 20 && !confirm(`Criar ${itens.length} afazeres a partir do texto colado?`)) return false;
+    estado.ultimoProjeto = p.id;
+    const um = itens[0];
+    const msg = itens.length > 1 ? `${itens.length} afazeres adicionados`
+      : `Afazer adicionado: ${um.titulo}${um.data_prevista ? ` · prazo ${fmtDataCurta(um.data_prevista)}` : ""}`;
+    const ok = await tentar(async () => {
+      for (const it of itens) {
+        await api.salvar("registros", {
+          projeto_id: p.id, tipo: "tarefa", titulo: it.titulo, status: it.concluido ? "concluido" : "pendente",
+          data_evento: hojeISO(), data_prevista: it.data_prevista, dados: {}, origem: "hud",
+          ...(it.etiqueta ? { etiqueta: it.etiqueta } : {}),
+        });
+      }
+    }, msg);
+    // se parou no meio de uma lista, mostra o que já foi gravado
+    if (!ok && itens.length > 1) await recarregar().catch(() => {});
+    return ok;
+  }
+
+  function ligarAfazeres(p) {
+    const form = $("#afz-novo"), entrada = $("#afz-input"), previa = $("#afz-previa");
+    if (!form) return;
+    const atualizarPrevia = () => {
+      const html = previaAfazer(entrada.value);
+      previa.innerHTML = html || DICA_AFAZER;
+      previa.classList.toggle("ativa", !!html);
+    };
+    entrada.addEventListener("input", atualizarPrevia);
+    atualizarPrevia();
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!entrada.value.trim()) { entrada.focus(); return; }
+      enviarRapido(entrada, () => criarAfazeres(p, [entrada.value]));
+    });
+    // colar várias linhas cria um afazer por linha
+    entrada.addEventListener("paste", (e) => {
+      const linhas = (e.clipboardData?.getData("text") || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (linhas.length < 2) return;
+      e.preventDefault();
+      criarAfazeres(p, linhas);
+    });
+    app.querySelectorAll("[data-afz]").forEach((c) => c.addEventListener("change", async () => {
+      c.closest(".afz")?.classList.toggle("feito", c.checked);
+      c.disabled = true;
+      const ok = await tentar(() => api.salvar("registros", { id: c.dataset.afz, status: c.checked ? "concluido" : "pendente" }),
+        c.checked ? "Feito ✓" : "Afazer reaberto");
+      if (!ok) telaProjeto(p.id);
+    }));
+    $("#ver-afazeres-ok")?.addEventListener("click", () => { estado.verAfazeresOk = !estado.verAfazeresOk; telaProjeto(p.id); });
   }
 
   // ------------------------------------------------------------------
@@ -1019,18 +1251,34 @@
   const modal = $("#modal");
   modal.querySelectorAll("[data-fechar]").forEach((b) => b.addEventListener("click", () => modal.close()));
 
-  // opcoes: botao = texto do botão de confirmar (padrão "Salvar"); perigo = botão vermelho
+  // Ctrl+Enter (⌘+Enter no Mac) salva de qualquer campo, inclusive das caixas de texto; com Shift, "Salvar e lançar outro"
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  $("#modal-atalho").textContent = `${MAC ? "⌘" : "Ctrl"}+Enter salva`;
+  $("#modal-form").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const outro = $("#modal-outro");
+    $("#modal-form").requestSubmit(e.shiftKey && !outro.hidden ? outro : $("#modal-salvar"));
+  });
+
+  // opcoes: botao = texto do botão de confirmar (padrão "Salvar"); perigo = botão vermelho;
+  //         aoOutro = mostra "Salvar e lançar outro" e é chamada depois de salvar por ele
   function abrirModal(titulo, html, aoSalvar, opcoes = {}) {
     $("#modal-titulo").textContent = titulo;
     $("#modal-corpo").innerHTML = html;
-    const form = $("#modal-form"), enviar = form.querySelector('button[type="submit"]');
+    const form = $("#modal-form"), enviar = $("#modal-salvar"), outro = $("#modal-outro");
     enviar.textContent = opcoes.botao || "Salvar";
     enviar.classList.toggle("primario", !opcoes.perigo);
     enviar.classList.toggle("perigo-cheio", !!opcoes.perigo);
+    outro.hidden = !opcoes.aoOutro;
     form.onsubmit = async (e) => {
       e.preventDefault();
-      const ok = await aoSalvar(new FormData(form));
-      if (ok !== false) modal.close();
+      const deNovo = e.submitter === outro && opcoes.aoOutro;
+      [enviar, outro].forEach((b) => { b.disabled = true; });
+      try {
+        const ok = await aoSalvar(new FormData(form));
+        if (ok !== false) { modal.close(); if (deNovo) opcoes.aoOutro(); }
+      } finally { [enviar, outro].forEach((b) => { b.disabled = false; }); }
     };
     if (!modal.open) modal.showModal();
     modal.querySelector("input, select, textarea")?.focus();
@@ -1173,9 +1421,33 @@
     novo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); adicionar(); } });
   }
 
+  // Fornecedores já usados, do mais usado para o menos (cada um com a grafia mais comum)
+  function listaFornecedores() {
+    const grupos = new Map();
+    for (const r of estado.registros) {
+      const f = (r.fornecedor || "").trim().replace(/\s+/g, " "); if (!f) continue;
+      const k = semAcento(f.toLowerCase());
+      const g = grupos.get(k) || { n: 0, grafias: new Map() };
+      g.n++; g.grafias.set(f, (g.grafias.get(f) || 0) + 1); grupos.set(k, g);
+    }
+    return [...grupos.values()].sort((a, b) => b.n - a.n).map((g) => [...g.grafias].sort((a, b) => b[1] - a[1])[0][0]);
+  }
+  // "prysmian" ou "PRYSMIAN" num lançamento novo vira "Prysmian", se já existir assim
+  const fornecedorPadrao = (f) => {
+    if (!f) return f;
+    f = f.replace(/\s+/g, " ");
+    const k = semAcento(f.toLowerCase());
+    return listaFornecedores().find((x) => semAcento(x.toLowerCase()) === k) || f;
+  };
+  const projetoDaTela = () => { const m = location.hash.match(/^#\/p\/(.+)$/); return m ? decodeURIComponent(m[1]) : null; };
+  const SEM_LANCAMENTO = ["tarefa", "lembrete", "etapa", "agendamento"];
+
   function editarRegistro(r = {}) {
     const dadosTxt = Object.entries(r.dados || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n");
     const projetos = Object.fromEntries(estado.projetos.map((p) => [p.id, p.nome]));
+    // dentro de um projeto, o registro já vem nele (dá para trocar em "Trocar…")
+    const fixo = !!(r.projeto_id && r.projeto_id === projetoDaTela() && projetos[r.projeto_id]);
+    let salvo = null; // o que foi gravado, para "Salvar e lançar outro"
     const tipo = r.tipo || "compra";
     const titulos = {
       tarefa: ["Nova tarefa", "Editar tarefa"], lembrete: ["Novo lembrete", "Editar lembrete"],
@@ -1188,7 +1460,12 @@
       etapa: "Ex: Montagem dos containers", agendamento: "Ex: Visita técnica com o cliente",
     }[tipo] || "Ex: Compra de cabeamento";
     abrirModal(r.id ? tEditar : tNovo, `
-      ${campo("Projeto", sel("projeto_id", projetos, r.projeto_id), true)}
+      ${fixo ? `
+      <div class="campo cheio projeto-fixo" id="projeto-fixo">
+        <span>Projeto</span>
+        <div class="pf-linha"><b>${esc(projetos[r.projeto_id])}</b><button type="button" class="btn fantasma" id="trocar-projeto">Trocar…</button></div>
+        ${sel("projeto_id", projetos, r.projeto_id)}
+      </div>` : campo("Projeto", sel("projeto_id", projetos, r.projeto_id), true)}
       ${campo("Título *", inp("titulo", r.titulo, "text", `required placeholder="${exemplo}"`), true)}
       ${campo("Tipo", sel("tipo", TIPOS, tipo))}
       ${campo("Etiqueta", sel("etiqueta", { "": "Normal", ...ETIQUETAS }, r.etiqueta || ""))}
@@ -1198,7 +1475,8 @@
       ${campo("Status", sel("status", STATUS_REG, r.status || "pendente"))}
       ${campo("Concluído em", inp("data_conclusao", r.data_conclusao, "date"), false, "so-concluido")}
       ${campo("Valor (R$)", inp("valor", numTexto(r.valor), "text", 'inputmode="decimal" placeholder="0,00"'), false, "so-lancamento")}
-      ${campo("Fornecedor", inp("fornecedor", r.fornecedor), false, "so-lancamento")}
+      ${campo("Fornecedor", inp("fornecedor", r.fornecedor, "text", 'list="dl-fornecedores" autocomplete="off"') +
+        `<datalist id="dl-fornecedores">${listaFornecedores().map((f) => `<option value="${esc(f)}"></option>`).join("")}</datalist>`, false, "so-lancamento")}
       ${campo("Data do lançamento", inp("data_evento", r.data_evento || hojeISO(), "date"), false, "so-lancamento")}
       <span class="so-lancamento"></span>
       ${campo("Descrição", txt("descricao", r.descricao), true)}
@@ -1208,7 +1486,12 @@
         <span>Anexos</span>
         <ul class="lista-anexos" id="lista-anexos"></ul>
         <label class="btn anexar">📎 Anexar arquivos<input type="file" id="arquivos" multiple /></label>
-      </div>`,
+      </div>
+      ${r.id ? `
+      <div class="acoes-reg cheio">
+        <button type="button" class="btn" id="reg-duplicar" title="Abre um registro novo igual a este (sem os anexos), para ajustar e salvar">⧉ Duplicar</button>
+        <button type="button" class="btn perigo" id="reg-excluir">🗑 Excluir</button>
+      </div>` : ""}`,
       async (f) => {
         const dados = {};
         String(f.get("dados") || "").split("\n").forEach((l) => {
@@ -1228,6 +1511,9 @@
           toast("O início da etapa está depois do término previsto."); return false;
         }
         const extrasCrono = Object.fromEntries(Object.entries(cron).filter(([k, v]) => v != null || r[k] != null));
+        // lançamento novo usa a grafia do fornecedor que já existe; na edição fica como foi digitado
+        const fornecedor = r.id ? vazioNulo(f.get("fornecedor")) : fornecedorPadrao(vazioNulo(f.get("fornecedor")));
+        salvo = { projeto_id: f.get("projeto_id"), tipo: tipoSalvo, fornecedor, data_evento: vazioNulo(f.get("data_evento")) };
         // arquivos: os que saíram da lista são apagados depois de salvar; os novos sobem antes
         const removidos = anexosDe(r).filter((a) => !mantidos.includes(a)).map((a) => a.caminho);
         return tentar(async () => {
@@ -1244,7 +1530,7 @@
         function salvarRegistro(extra) { return api.salvar("registros", {
           ...(r.id ? { id: r.id } : { origem: "hud" }),
           projeto_id: f.get("projeto_id"), tipo: tipoSalvo, status: f.get("status"),
-          titulo: f.get("titulo").trim(), valor: numero(f.get("valor")), fornecedor: vazioNulo(f.get("fornecedor")),
+          titulo: f.get("titulo").trim(), valor: numero(f.get("valor")), fornecedor,
           data_evento: vazioNulo(f.get("data_evento")) || hojeISO(), data_prevista: vazioNulo(f.get("data_prevista")),
           descricao: vazioNulo(f.get("descricao")), dados,
           // só envia a etiqueta quando usada (funciona mesmo antes de rodar a atualização do banco)
@@ -1253,6 +1539,12 @@
           ...extrasCrono,
           ...extra,
         }); }
+      }, r.id ? {} : {
+        // "Salvar e lançar outro": abre um novo no mesmo projeto e tipo, com o mesmo fornecedor e a mesma data de lançamento
+        aoOutro: () => {
+          const { projeto_id, tipo: t, fornecedor, data_evento } = salvo;
+          editarRegistro({ projeto_id, ...novoRegistroDe(t), ...(SEM_LANCAMENTO.includes(t) ? {} : { fornecedor, data_evento }) });
+        },
       });
     // lista de anexos do formulário: os que já estão no registro + os escolhidos agora
     const mantidos = [...anexosDe(r)], novos = [];
@@ -1287,7 +1579,24 @@
       const dc = corpo.querySelector('input[name="data_conclusao"]');
       if (e.target.value === "concluido" && !dc.value) dc.value = hojeISO();
     });
-    if (!r.id) corpo.querySelector('input[name="titulo"]').focus();
+    $("#trocar-projeto")?.addEventListener("click", () => {
+      $("#projeto-fixo").classList.add("trocando");
+      $('#projeto-fixo select[name="projeto_id"]').focus();
+    });
+    $("#reg-excluir")?.addEventListener("click", async () => {
+      if (!confirm(`Excluir "${r.titulo}"? Não dá para desfazer.`)) return;
+      if (await tentar(() => api.excluir("registros", r.id), "Registro excluído")) modal.close();
+    });
+    $("#reg-duplicar")?.addEventListener("click", () => {
+      // anexos ficam só no original (apagar um não pode levar os arquivos do outro)
+      const { id, created_at, updated_at, data_conclusao, anexos, origem, ...copia } = r;
+      editarRegistro({ ...copia, status: "pendente", data_evento: hojeISO() });
+      toast("Cópia aberta: ajuste e salve");
+    });
+    // o cursor começa no título (na edição, no fim do texto)
+    const titulo = corpo.querySelector('input[name="titulo"]');
+    titulo.focus();
+    if (r.id) titulo.setSelectionRange(titulo.value.length, titulo.value.length);
   }
 
   async function tentar(fn, msgOk) {
