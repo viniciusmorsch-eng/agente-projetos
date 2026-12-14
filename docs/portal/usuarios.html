@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Elettra · Usuários do Elettra App</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#071B26" />
+  <link rel="icon" href="../marca/elettra-icone-app.svg" type="image/svg+xml" />
+  <link rel="icon" href="../marca/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="../marca/elettra-icone-app-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+  <!--
+    Gestão das contas do Elettra App, fora do app: fala com as rotas /api/v1/admin do servidor da Elettra usando a chave de
+    administração (variável ELETTRA_ADMIN_CHAVE do servidor). A chave fica só neste navegador (sessionStorage, ou localStorage com
+    "Lembrar neste navegador") e vai no cabeçalho Authorization; o servidor só aceita este portal pela lista admin_origens (CORS).
+  -->
+  <style>
+    :root {
+      --brand: #00D49A; --brand-ink: #04241A; --brand-soft: #9DEBD5;
+      --chrome: #071B26; --painel: #0D2633; --painel2: #0F2B38; --campo: #0A202B;
+      --linha: #1A3542; --linha2: #25414E;
+      --texto: #E8F0F2; --suave: #8FA8B2; --fraco: #6A838D;
+      --alerta: #F4A340; --erro: #E45E5E;
+      --f-h: "Manrope", "Inter", system-ui, sans-serif;
+      --f-b: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --f-m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font: 15px/1.5 var(--f-b); color: var(--texto);
+      background:
+        radial-gradient(90% 55% at 100% 100%, rgba(0, 212, 154, .10), transparent 60%),
+        radial-gradient(60% 40% at 0% 0%, rgba(0, 212, 154, .05), transparent 60%),
+        var(--chrome);
+      background-attachment: fixed; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: inherit; }
+    button, input, select { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+
+    .topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px clamp(20px, 5vw, 56px) 0; }
+    .topo img { display: block; height: 34px; width: auto; }
+    .voltar { color: var(--suave); text-decoration: none; font: 600 14px/1 var(--f-h); display: inline-flex; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 10px; }
+    .voltar:hover { color: var(--brand); background: rgba(0, 212, 154, .06); }
+
+    main { flex: 1; width: 100%; max-width: 1080px; margin: 0 auto; padding: clamp(28px, 6vh, 56px) clamp(20px, 5vw, 40px) 48px; }
+    .chamada { font: 700 12px/1 var(--f-h); letter-spacing: .14em; text-transform: uppercase; color: var(--brand); margin: 0 0 12px; }
+    h1 { font: 800 clamp(26px, 4vw, 38px)/1.1 var(--f-h); letter-spacing: -.025em; margin: 0 0 10px; }
+    .sub { color: var(--suave); margin: 0 0 28px; max-width: 640px; }
+
+    .cartao { background: linear-gradient(180deg, var(--painel2), var(--painel)); border: 1px solid var(--linha); border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+    .conexao { max-width: 520px; padding: 26px; display: grid; gap: 16px; }
+    .conexao h2 { font: 800 19px/1.2 var(--f-h); margin: 0; }
+    .conexao p { margin: 0; color: var(--suave); font-size: 14px; }
+
+    label.campo { display: grid; gap: 6px; font: 600 13px/1.2 var(--f-h); color: var(--suave); }
+    .entrada { display: flex; align-items: center; background: var(--campo); border: 1px solid var(--linha2); border-radius: 10px; transition: border-color .15s; }
+    .entrada:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 212, 154, .15); }
+    .entrada input, .entrada select { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; padding: 10px 12px; font-size: 14.5px; }
+    .entrada select { appearance: none; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, var(--suave) 50%), linear-gradient(135deg, var(--suave) 50%, transparent 50%); background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
+    .entrada select option { background: var(--painel); }
+    .entrada input:disabled, .entrada select:disabled { color: var(--fraco); cursor: not-allowed; }
+    .entrada .mini { flex: none; margin-right: 6px; }
+    .marca-check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--suave); cursor: pointer; }
+    .marca-check input { accent-color: var(--brand); width: 16px; height: 16px; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--linha2); background: rgba(255, 255, 255, .03); padding: 9px 14px; border-radius: 10px; font: 700 13.5px/1 var(--f-h); cursor: pointer; transition: background .15s, border-color .15s, color .15s; white-space: nowrap; }
+    .btn:hover { border-color: rgba(0, 212, 154, .5); color: var(--brand-soft); }
+    .btn:focus-visible, .linha-usu:focus-visible, .chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .btn:disabled { opacity: .5; cursor: progress; }
+    .btn.pri { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 18px rgba(0, 212, 154, .2); }
+    .btn.pri:hover { background: #00B583; color: var(--brand-ink); }
+    .btn.perigo { color: #F3A5A5; border-color: rgba(228, 94, 94, .45); }
+    .btn.perigo:hover { background: rgba(228, 94, 94, .12); color: #FFC9C9; border-color: var(--erro); }
+    .btn.perigo.armado { background: var(--erro); color: #fff; border-color: var(--erro); }
+    .btn.mini { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; }
+    .erro { color: #FFB4B4; background: rgba(228, 94, 94, .1); border: 1px solid rgba(228, 94, 94, .35); padding: 10px 12px; border-radius: 10px; font-size: 14px; margin: 0; }
+    .nota { color: var(--fraco); font-size: 13px; margin: 0; }
+    .nota b { color: var(--suave); font-weight: 600; }
+
+    /* painel conectado */
+    .barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+    .busca { flex: 1 1 240px; max-width: 360px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { border: 1px solid var(--linha2); background: transparent; border-radius: 999px; padding: 6px 12px; font: 600 12.5px/1 var(--f-h); color: var(--suave); cursor: pointer; }
+    .chip[aria-pressed="true"] { background: rgba(0, 212, 154, .12); border-color: rgba(0, 212, 154, .55); color: var(--brand-soft); }
+    .barra .esp { flex: 1; }
+    .servidor { color: var(--fraco); font: 500 12.5px/1 var(--f-m); }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi { padding: 14px 16px; border-radius: 14px; background: rgba(255, 255, 255, .02); border: 1px solid var(--linha); }
+    .kpi b { display: block; font: 700 24px/1.1 var(--f-m); }
+    .kpi span { color: var(--suave); font-size: 13px; }
+    .kpi.alerta b { color: var(--alerta); }
+    .kpi.erro-k b { color: var(--erro); }
+
+    .lista { display: grid; gap: 8px; }
+    .linha-usu { display: grid; grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: linear-gradient(180deg, var(--painel2), var(--painel)); border: 1px solid var(--linha); cursor: pointer; text-align: left; width: 100%; transition: border-color .15s, transform .15s; }
+    .linha-usu:hover { border-color: rgba(0, 212, 154, .5); transform: translateY(-1px); }
+    .ini { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font: 800 15px/1 var(--f-h); color: var(--brand); background: rgba(0, 212, 154, .08); border: 1px solid rgba(0, 212, 154, .22); }
+    .linha-usu.inativa .ini { color: var(--fraco); background: rgba(255, 255, 255, .03); border-color: var(--linha2); }
+    .quem { min-width: 0; }
+    .quem b { display: block; font: 700 15px/1.3 var(--f-h); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .quem span { display: block; color: var(--suave); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .col small { display: block; color: var(--fraco); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-h); font-weight: 700; }
+    .col span { font-size: 13.5px; }
+    .venc { color: var(--erro); }
+    .perto { color: var(--alerta); }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .tag { padding: 4px 9px; border-radius: 999px; font: 700 11.5px/1.2 var(--f-h); border: 1px solid var(--linha2); color: var(--suave); white-space: nowrap; }
+    .tag.teste { color: var(--alerta); border-color: rgba(244, 163, 64, .45); background: rgba(244, 163, 64, .08); }
+    .tag.normal { color: var(--brand-soft); border-color: rgba(0, 212, 154, .4); background: rgba(0, 212, 154, .08); }
+    .tag.permanente { color: #BFD7FF; border-color: rgba(120, 160, 230, .45); background: rgba(120, 160, 230, .08); }
+    .tag.suspensa { color: #FFB4B4; border-color: rgba(228, 94, 94, .45); background: rgba(228, 94, 94, .1); }
+    .vazio { text-align: center; color: var(--suave); padding: 36px 16px; border: 1px dashed var(--linha2); border-radius: 14px; }
+
+    /* editor */
+    dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--linha2); border-radius: 18px; background: var(--painel); color: var(--texto); box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+    dialog::backdrop { background: rgba(3, 12, 17, .72); backdrop-filter: blur(2px); }
+    .ed { display: flex; flex-direction: column; max-height: calc(100vh - 26px); }
+    .ed-topo { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--linha); }
+    .ed-topo h2 { flex: 1; margin: 0; font: 800 19px/1.2 var(--f-h); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fechar { width: 34px; height: 34px; padding: 0; border-radius: 10px; }
+    .ed-corpo { overflow: auto; padding: 18px 22px; display: grid; gap: 22px; }
+    .grupo { display: grid; gap: 12px; }
+    .grupo h3 { margin: 0; font: 700 12px/1 var(--f-h); letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
+    .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .linha-acao { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .credenciais { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(0, 212, 154, .4); background: rgba(0, 212, 154, .07); }
+    .credenciais code { font: 500 14px/1.4 var(--f-m); color: var(--brand-soft); word-break: break-all; }
+
+    .funcoes { display: grid; border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
+    .func { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--linha); cursor: pointer; }
+    .func:first-child { border-top: 0; }
+    .func:hover { background: rgba(255, 255, 255, .02); }
+    .func b { display: block; font: 700 14px/1.3 var(--f-h); }
+    .func .desc { display: block; color: var(--suave); font-size: 12.5px; line-height: 1.4; }
+    .chave { display: flex; align-items: center; gap: 10px; font: 700 12.5px/1 var(--f-h); min-width: 128px; justify-content: flex-end; }
+    .chave .rot { width: 74px; text-align: right; color: var(--fraco); }
+    .chave input { appearance: none; margin: 0; width: 42px; height: 24px; border-radius: 999px; background: #33505D; position: relative; cursor: pointer; transition: background .15s; flex: none; }
+    .chave input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #E8F0F2; transition: transform .15s; }
+    .chave input:checked { background: var(--brand); }
+    .chave input:checked::after { transform: translateX(18px); background: #fff; }
+    .chave input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .chave input:checked + .rot { color: var(--brand); }
+    .func.off .chave .rot { color: #F3A5A5; }
+    .contagem { color: var(--suave); font-size: 13px; }
+
+    .ed-rodape { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--linha); background: rgba(0, 0, 0, .12); }
+    .ed-rodape .esp { flex: 1; }
+    .ed-rodape .erro { flex-basis: 100%; }
+
+    .aviso { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: var(--painel2); border: 1px solid rgba(0, 212, 154, .5); color: var(--texto); padding: 11px 16px; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); transition: opacity .2s, transform .2s; font-size: 14px; max-width: calc(100vw - 32px); z-index: 10; }
+    .aviso.on { opacity: 1; transform: translate(-50%, 0); }
+
+    footer { padding: 20px clamp(20px, 5vw, 56px) 28px; color: var(--fraco); font-size: 12.5px; }
+    footer b { color: var(--suave); font-weight: 600; }
+    footer em { font-style: normal; color: var(--brand); }
+
+    @media (max-width: 820px) {
+      .linha-usu { grid-template-columns: 44px minmax(0, 1fr) auto; }
+      .linha-usu .col { display: none; }
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .g2 { grid-template-columns: 1fr; }
+      .linha-usu .tags { display: none; }
+      .chave { min-width: 0; }
+      .chave .rot { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <a href="./" title="Volta ao Portal Elettra"><img src="../marca/elettra-logo.svg" alt="Elettra — Engenharia &amp; Software" width="156" height="34" /></a>
+    <a class="voltar" href="./" title="Volta à escolha de aplicativos">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Portal
+    </a>
+  </header>
+
+  <main>
+    <p class="chamada">Elettra App</p>
+    <h1>Usuários</h1>
+    <p class="sub">Crie as contas do Elettra App, defina o prazo de cada uma e libere ou bloqueie cada função do app, uma a uma.</p>
+
+    <!-- 1. conexão com o servidor -->
+    <form class="cartao conexao" id="fConexao" autocomplete="off">
+      <h2>Conectar ao servidor</h2>
+      <p>Use a chave de administração do servidor da Elettra (variável <b>ELETTRA_ADMIN_CHAVE</b>). Ela não é a senha de nenhuma conta do app.</p>
+      <label class="campo">Servidor
+        <span class="entrada"><input id="cUrl" type="url" required spellcheck="false" value="https://app.elettraapp.com" /></span>
+      </label>
+      <label class="campo">Chave de administração
+        <span class="entrada"><input id="cChave" type="password" required spellcheck="false" autocomplete="off" />
+          <button type="button" class="btn mini" id="cOlho" aria-pressed="false" title="Mostra ou esconde a chave">Mostrar</button></span>
+      </label>
+      <label class="marca-check"><input type="checkbox" id="cLembra" /> Lembrar neste navegador</label>
+      <p class="erro" id="cErro" hidden></p>
+      <div><button type="submit" class="btn pri" id="cBtn">Conectar</button></div>
+      <p class="nota">Sem marcar "Lembrar", a chave some ao fechar a aba. Use só em computador de confiança.</p>
+    </form>
+
+    <!-- 2. usuários -->
+    <section id="painel" hidden>
+      <div class="kpis" id="kpis"></div>
+      <div class="barra">
+        <span class="entrada busca"><input id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar usuário" /></span>
+        <div class="chips" id="filtros" role="group" aria-label="Filtrar usuários">
+          <button type="button" class="chip" data-f="todos" aria-pressed="true" title="Mostra todas as contas">Todos</button>
+          <button type="button" class="chip" data-f="ativos" aria-pressed="false" title="Mostra as contas que podem entrar agora">Ativos</button>
+          <button type="button" class="chip" data-f="vencidos" aria-pressed="false" title="Mostra as contas com o prazo vencido">Vencidos</button>
+          <button type="button" class="chip" data-f="suspensos" aria-pressed="false" title="Mostra as contas suspensas">Suspensos</button>
+          <button type="button" class="chip" data-f="teste" aria-pressed="false" title="Mostra as contas de teste">Teste</button>
+        </div>
+        <span class="esp"></span>
+        <button type="button" class="btn" id="bAtualiza" title="Busca a lista de novo no servidor">Atualizar</button>
+        <button type="button" class="btn pri" id="bNovo" title="Abre o formulário de nova conta">+ Novo usuário</button>
+      </div>
+      <div class="lista" id="lista"></div>
+      <div class="barra" style="margin-top:18px">
+        <span class="servidor" id="servidor"></span><span class="esp"></span>
+        <button type="button" class="btn mini" id="bSair" title="Esquece a chave neste navegador e volta à conexão">Desconectar</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlg" aria-labelledby="edTit">
+    <form class="ed" id="fEd" method="dialog" autocomplete="off">
+      <div class="ed-topo">
+        <h2 id="edTit">Novo usuário</h2>
+        <button type="button" class="btn fechar" id="edFecha" aria-label="Fechar" title="Fecha sem salvar">✕</button>
+      </div>
+      <div class="ed-corpo">
+        <div class="credenciais" id="edCred" hidden>
+          <b>Conta criada. Passe estes dados à pessoa por um canal seguro:</b>
+          <div>E-mail: <code id="credEmail"></code></div>
+          <div>Senha inicial: <code id="credSenha"></code></div>
+          <div class="linha-acao"><button type="button" class="btn mini" id="credCopia" title="Copia o e-mail, a senha e o endereço do app">Copiar os dados</button></div>
+        </div>
+
+        <div class="grupo">
+          <h3>Dados da conta</h3>
+          <div class="g2">
+            <label class="campo">Nome <span class="entrada"><input id="eNome" maxlength="120" required /></span></label>
+            <label class="campo">E-mail <span class="entrada"><input id="eEmail" type="email" maxlength="254" required spellcheck="false" /></span></label>
+          </div>
+          <div class="g2">
+            <label class="campo"><span id="eSenhaRot">Senha inicial</span>
+              <span class="entrada"><input id="eSenha" type="text" maxlength="200" spellcheck="false" autocomplete="new-password" />
+                <button type="button" class="btn mini" id="eGera" title="Gera uma senha forte e preenche o campo">Gerar</button></span>
+            </label>
+            <p class="nota" id="eSenhaNota" style="align-self:end">Mínimo de 8 caracteres.</p>
+          </div>
+        </div>
+
+        <div class="grupo">
+          <h3>Tipo e prazo</h3>
+          <div class="g2">
+            <label class="campo">Tipo de conta <span class="entrada"><select id="eTipo"></select></span></label>
+            <label class="campo">Acesso até <span class="entrada"><input id="ePrazo" type="datetime-local" />
+              <button type="button" class="btn mini" id="eRenova" title="Soma mais um período do tipo ao prazo (a partir de agora, se já venceu)">Renovar</button></span></label>
+          </div>
+          <p class="nota" id="ePrazoNota"></p>
+          <label class="marca-check"><input type="checkbox" id="eAtivo" checked /> Conta ativa (desmarcada, a pessoa não entra e quem estiver conectado sai)</label>
+        </div>
+
+        <div class="grupo">
+          <div class="linha-acao">
+            <h3 style="flex:1">Funções do app</h3>
+            <span class="contagem" id="eConta"></span>
+          </div>
+          <div class="linha-acao">
+            <button type="button" class="btn mini" id="eTodas" title="Libera todas as funções">Liberar todas</button>
+            <button type="button" class="btn mini" id="eNenhuma" title="Bloqueia todas as funções">Bloquear todas</button>
+            <button type="button" class="btn mini" id="ePadrao" title="Volta às funções do tipo de conta escolhido">Padrão do tipo</button>
+          </div>
+          <div class="funcoes" id="eFuncoes"></div>
+          <p class="nota" id="eSempre"></p>
+        </div>
+      </div>
+      <div class="ed-rodape">
+        <button type="button" class="btn perigo" id="eExclui" title="Exclui a conta (os projetos dela ficam guardados no servidor)">Excluir conta</button>
+        <span class="esp"></span>
+        <button type="button" class="btn" id="eCancela" title="Fecha sem salvar">Cancelar</button>
+        <button type="submit" class="btn pri" id="eSalva" title="Grava as alterações no servidor">Salvar</button>
+        <p class="erro" id="eErro" hidden></p>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+  <footer><b>Elettra</b> · Planeje. Dimensione. <em>Conecte.</em></footer>
+
+  <script>
+  (() => {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const GUARDA = "elettra.admin";
+
+    // estado: conexão, dados vindos do servidor e o editor aberto
+    const S = { url: "", chave: "", dt: 0, usuarios: [], funcoes: [], tipos: [], sempre: "", filtro: "todos", busca: "" };
+    let ED = null; // {modo:'novo'|'editar', u (original), acessos:Set, prazoMexido:bool}
+
+    const agora = () => Date.now() / 1000 + S.dt;
+    const dataBR = (t) => new Date(t * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const tipoDe = (p) => S.tipos.find((t) => t.papel === p);
+    const tipoNome = (p) => (tipoDe(p) || { nome: p }).nome;
+    const vencido = (u) => u.papel !== "permanente" && u.expira > 0 && u.expira <= agora();
+    function resta(t) {
+      const s = t - agora(); if (s <= 0) return "";
+      const h = Math.floor(s / 3600), d = Math.floor(s / 86400);
+      return h < 48 ? (h < 1 ? "menos de 1 h" : h === 1 ? "resta 1 h" : `restam ${h} h`) : `restam ${d} dias`;
+    }
+    function prazoTx(u) {
+      if (u.papel === "permanente" || !u.expira) return { t: "Sem prazo", c: "" };
+      const r = resta(u.expira);
+      if (!r) return { t: `Venceu em ${dataBR(u.expira)}`, c: "venc" };
+      return { t: `Até ${dataBR(u.expira)} · ${r}`, c: u.expira - agora() < 3 * 86400 ? "perto" : "" };
+    }
+    function duracaoTx(s) { if (!s) return "sem prazo"; const h = s / 3600; return h <= 72 ? `${h} h` : h === 720 ? "1 mês" : `${Math.round(h / 24)} dias`; }
+    // datetime-local ↔ segundos Unix (hora deste computador)
+    const paraCampo = (t) => { const d = new Date(t * 1000), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+    const doCampo = (v) => { const t = new Date(v).getTime(); return Number.isFinite(t) ? Math.round(t / 1000 - S.dt) : NaN; };
+
+    let avisoT;
+    function aviso(t) { const a = $("aviso"); a.textContent = t; a.classList.add("on"); clearTimeout(avisoT); avisoT = setTimeout(() => a.classList.remove("on"), 3600); }
+
+    // ---------- API ----------
+    async function api(metodo, caminho, corpo) {
+      let r;
+      try {
+        r = await fetch(S.url + "/api/v1/admin" + caminho, {
+          method: metodo, cache: "no-store",
+          headers: Object.assign({ Authorization: "Bearer " + S.chave }, corpo ? { "Content-Type": "application/json" } : {}),
+          body: corpo ? JSON.stringify(corpo) : undefined,
+        });
+      } catch (e) {
+        throw new Error("O servidor não respondeu. Confira o endereço e a conexão (o servidor também precisa aceitar este portal na lista admin_origens).");
+      }
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (!r.ok) {
+        const er = new Error((j && j.erro && j.erro.mensagem) || `O servidor respondeu ${r.status}.`);
+        er.status = r.status; er.codigo = j && j.erro && j.erro.codigo; throw er;
+      }
+      recebe(j);
+      return j;
+    }
+    function recebe(j) {
+      if (!j) return;
+      if (j.agora > 0) S.dt = j.agora - Date.now() / 1000;
+      S.usuarios = j.usuarios || []; S.funcoes = j.funcoes || []; S.tipos = j.tipos || []; S.sempre = j.sempreLiberado || "";
+      desenhaLista();
+    }
+    function caiu(e) { // chave recusada: volta à conexão
+      if (e.status === 401 || e.status === 503) { desconecta(false); mostraErro("cErro", e.message); return true; }
+      return false;
+    }
+
+    // ---------- conexão ----------
+    function lerGuardado() {
+      for (const st of [sessionStorage, localStorage]) {
+        try { const o = JSON.parse(st.getItem(GUARDA) || "null"); if (o && o.url && o.chave) return { ...o, lembra: st === localStorage }; } catch (e) {}
+      }
+      return null;
+    }
+    function guarda(lembra) {
+      const o = JSON.stringify({ url: S.url, chave: S.chave });
+      try { sessionStorage.removeItem(GUARDA); localStorage.removeItem(GUARDA); (lembra ? localStorage : sessionStorage).setItem(GUARDA, o); } catch (e) {}
+    }
+    function mostraErro(id, t) { const e = $(id); e.textContent = t || ""; e.hidden = !t; }
+    async function conecta(url, chave, lembra, quieto) {
+      S.url = url.trim().replace(/\/+$/, ""); S.chave = chave.trim();
+      mostraErro("cErro", "");
+      const b = $("cBtn"); b.disabled = true; b.textContent = "Conectando…";
+      try {
+        await api("GET", "/usuarios");
+        guarda(lembra);
+        $("fConexao").hidden = true; $("painel").hidden = false; $("servidor").textContent = S.url;
+        $("cChave").value = "";
+        if (!quieto) aviso("Conectado ao servidor da Elettra.");
+      } catch (e) {
+        mostraErro("cErro", e.message);
+        S.chave = "";
+      } finally { b.disabled = false; b.textContent = "Conectar"; }
+    }
+    function desconecta(esquece) {
+      if (esquece) { try { sessionStorage.removeItem(GUARDA); localStorage.removeItem(GUARDA); } catch (e) {} }
+      S.chave = ""; S.usuarios = [];
+      if ($("dlg").open) $("dlg").close();
+      $("painel").hidden = true; $("fConexao").hidden = false; $("cUrl").value = S.url || $("cUrl").value;
+      setTimeout(() => $("cChave").focus(), 30);
+    }
+    $("fConexao").addEventListener("submit", (e) => { e.preventDefault(); conecta($("cUrl").value, $("cChave").value, $("cLembra").checked); });
+    $("cOlho").addEventListener("click", () => { const i = $("cChave"), v = i.type === "password"; i.type = v ? "text" : "password"; $("cOlho").textContent = v ? "Esconder" : "Mostrar"; $("cOlho").setAttribute("aria-pressed", String(v)); });
+    $("bSair").addEventListener("click", () => desconecta(true));
+    $("bAtualiza").addEventListener("click", async () => { try { await api("GET", "/usuarios"); aviso("Lista atualizada."); } catch (e) { if (!caiu(e)) aviso(e.message); } });
+
+    // ---------- lista ----------
+    function iniciais(u) { return String(u.nome || u.email || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase(); }
+    function passa(u) {
+      const f = S.filtro, b = S.busca;
+      if (b && !(u.nome + " " + u.email).toLowerCase().includes(b)) return false;
+      if (f === "ativos") return u.ativo && !vencido(u);
+      if (f === "vencidos") return vencido(u);
+      if (f === "suspensos") return !u.ativo;
+      if (f === "teste") return u.papel === "teste";
+      return true;
+    }
+    function desenhaLista() {
+      const us = S.usuarios, n = S.funcoes.length;
+      const at = us.filter((u) => u.ativo && !vencido(u)).length, ve = us.filter(vencido).length, su = us.filter((u) => !u.ativo).length;
+      $("kpis").innerHTML = `
+        <div class="kpi"><b>${us.length}</b><span>${us.length === 1 ? "conta" : "contas"}</span></div>
+        <div class="kpi"><b>${at}</b><span>podem entrar agora</span></div>
+        <div class="kpi ${ve ? "alerta" : ""}"><b>${ve}</b><span>com prazo vencido</span></div>
+        <div class="kpi ${su ? "erro-k" : ""}"><b>${su}</b><span>${su === 1 ? "suspensa" : "suspensas"}</span></div>`;
+      const vis = us.filter(passa);
+      $("lista").innerHTML = vis.length ? vis.map((u) => {
+        const p = prazoTx(u);
+        return `<button type="button" class="linha-usu${u.ativo ? "" : " inativa"}" data-id="${esc(u.id)}" title="Abre a conta para editar">
+          <span class="ini">${esc(iniciais(u))}</span>
+          <span class="quem"><b>${esc(u.nome)}</b><span>${esc(u.email)}</span></span>
+          <span class="col"><small>Prazo</small><span class="${p.c}">${esc(p.t)}</span></span>
+          <span class="col"><small>Funções</small><span>${u.acessos.length} de ${n} liberadas</span></span>
+          <span class="tags"><span class="tag ${esc(u.papel)}">${esc(tipoNome(u.papel))}</span>${u.ativo ? "" : '<span class="tag suspensa">Suspensa</span>'}</span>
+        </button>`;
+      }).join("") : `<div class="vazio">${us.length ? "Nenhuma conta com este filtro." : "Nenhuma conta ainda. Use “+ Novo usuário”."}</div>`;
+    }
+    $("filtros").addEventListener("click", (e) => {
+      const c = e.target.closest(".chip"); if (!c) return;
+      S.filtro = c.dataset.f; document.querySelectorAll("#filtros .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c))); desenhaLista();
+    });
+    $("busca").addEventListener("input", (e) => { S.busca = e.target.value.trim().toLowerCase(); desenhaLista(); });
+    $("lista").addEventListener("click", (e) => { const b = e.target.closest(".linha-usu"); if (b) abreEditor(S.usuarios.find((u) => u.id === b.dataset.id)); });
+    $("bNovo").addEventListener("click", () => abreEditor(null));
+
+    // ---------- editor ----------
+    function geraSenha() {
+      const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(16));
+      return [...b].map((x, i) => (i && i % 4 === 0 ? "-" : "") + A[x % A.length]).join("");
+    }
+    function abreEditor(u) {
+      const novo = !u;
+      const tipo = novo ? "teste" : u.papel;
+      ED = { modo: novo ? "novo" : "editar", u, acessos: new Set(novo ? (tipoDe(tipo) || { acessos: [] }).acessos : u.acessos), prazoMexido: false, criado: null };
+      $("edTit").textContent = novo ? "Novo usuário" : u.nome;
+      $("edCred").hidden = true;
+      $("eNome").value = novo ? "" : u.nome; $("eEmail").value = novo ? "" : u.email;
+      $("eSenha").value = novo ? geraSenha() : ""; $("eSenha").required = novo;
+      $("eSenhaRot").textContent = novo ? "Senha inicial" : "Nova senha (opcional)";
+      $("eSenhaNota").textContent = novo ? "Mínimo de 8 caracteres. Passe à pessoa por um canal seguro." : "Deixe vazio para manter a senha. Trocar a senha desconecta a pessoa.";
+      $("eTipo").innerHTML = S.tipos.map((t) => `<option value="${esc(t.papel)}">${esc(t.nome)} (${esc(duracaoTx(t.duracao))})</option>`).join("");
+      $("eTipo").value = tipo;
+      $("eAtivo").checked = novo ? true : u.ativo;
+      $("eRenova").hidden = novo;
+      $("eExclui").hidden = novo; desarma();
+      $("eSalva").textContent = novo ? "Criar conta" : "Salvar";
+      $("eSempre").innerHTML = S.sempre ? `<b>Sempre liberado</b> (não depende de permissão): ${esc(S.sempre)}` : "";
+      mostraErro("eErro", "");
+      atualizaPrazo(novo ? null : u.expira);
+      desenhaFuncoes();
+      $("dlg").showModal();
+      setTimeout(() => (novo ? $("eNome") : $("eSalva")).focus(), 30);
+    }
+    function atualizaPrazo(expira) {
+      const p = $("eTipo").value, t = tipoDe(p) || { duracao: 0 }, perm = p === "permanente";
+      $("ePrazo").disabled = perm; $("eRenova").disabled = perm;
+      if (perm) { $("ePrazo").value = ""; ED.prazoMexido = false; }
+      else if (expira) $("ePrazo").value = paraCampo(expira);
+      else if (!ED.prazoMexido) $("ePrazo").value = paraCampo(agora() + t.duracao);
+      const mudouTipo = ED.modo === "editar" && p !== ED.u.papel;
+      $("ePrazoNota").textContent = perm ? "Conta permanente: sem prazo." :
+        mudouTipo && !ED.prazoMexido ? `Trocando o tipo, o prazo recomeça: ${duracaoTx(t.duracao)} a partir de agora (ou ajuste a data).` :
+        ED.modo === "novo" ? `${tipoNome(p)}: ${duracaoTx(t.duracao)} a partir da criação. Pode ajustar a data.` :
+        (vencido(ED.u) ? "O prazo desta conta já venceu: use Renovar ou escolha uma data nova." : "Ajuste a data ou use Renovar para somar mais um período.");
+    }
+    function desenhaFuncoes() {
+      $("eFuncoes").innerHTML = S.funcoes.map((f) => {
+        const on = ED.acessos.has(f.chave);
+        return `<label class="func${on ? "" : " off"}" title="${esc(f.descricao)}"><span><b>${esc(f.nome)}</b><span class="desc">${esc(f.descricao)}</span></span>
+          <span class="chave"><input type="checkbox" role="switch" data-k="${esc(f.chave)}" ${on ? "checked" : ""} aria-label="${esc(f.nome)}" /><span class="rot">${on ? "Permitido" : "Bloqueado"}</span></span></label>`;
+      }).join("");
+      $("eConta").textContent = `${ED.acessos.size} de ${S.funcoes.length} liberadas`;
+    }
+    $("eFuncoes").addEventListener("change", (e) => {
+      const i = e.target.closest("input[data-k]"); if (!i) return;
+      i.checked ? ED.acessos.add(i.dataset.k) : ED.acessos.delete(i.dataset.k);
+      const l = i.closest(".func"); l.classList.toggle("off", !i.checked); l.querySelector(".rot").textContent = i.checked ? "Permitido" : "Bloqueado";
+      $("eConta").textContent = `${ED.acessos.size} de ${S.funcoes.length} liberadas`;
+    });
+    $("eTodas").addEventListener("click", () => { ED.acessos = new Set(S.funcoes.map((f) => f.chave)); desenhaFuncoes(); });
+    $("eNenhuma").addEventListener("click", () => { ED.acessos = new Set(); desenhaFuncoes(); });
+    $("ePadrao").addEventListener("click", () => { ED.acessos = new Set((tipoDe($("eTipo").value) || { acessos: [] }).acessos); desenhaFuncoes(); });
+    $("eTipo").addEventListener("change", () => {
+      if (ED.modo === "novo") { ED.acessos = new Set((tipoDe($("eTipo").value) || { acessos: [] }).acessos); desenhaFuncoes(); }
+      atualizaPrazo(null);
+    });
+    $("ePrazo").addEventListener("input", () => { ED.prazoMexido = true; atualizaPrazo(null); });
+    $("eGera").addEventListener("click", () => { $("eSenha").value = geraSenha(); });
+    const fecha = () => $("dlg").close();
+    $("edFecha").addEventListener("click", fecha); $("eCancela").addEventListener("click", fecha);
+
+    $("eRenova").addEventListener("click", async () => {
+      const b = $("eRenova"); if (!ED || ED.modo !== "editar") return;
+      b.disabled = true;
+      try {
+        await api("POST", "/usuarios/" + encodeURIComponent(ED.u.id) + "/renovar");
+        const u = S.usuarios.find((x) => x.id === ED.u.id); ED.u = u; ED.prazoMexido = false;
+        atualizaPrazo(u.expira); aviso(`${u.nome}: acesso até ${dataBR(u.expira)}.`);
+      } catch (e) { if (!caiu(e)) mostraErro("eErro", e.message); }
+      finally { b.disabled = $("eTipo").value === "permanente"; }
+    });
+
+    let armT;
+    function desarma() { const b = $("eExclui"); b.classList.remove("armado"); b.textContent = "Excluir conta"; clearTimeout(armT); }
+    $("eExclui").addEventListener("click", async () => {
+      const b = $("eExclui");
+      if (!b.classList.contains("armado")) { b.classList.add("armado"); b.textContent = "Confirmar exclusão"; armT = setTimeout(desarma, 4000); return; }
+      desarma(); b.disabled = true;
+      try { const nome = ED.u.nome; await api("DELETE", "/usuarios/" + encodeURIComponent(ED.u.id)); fecha(); aviso(`Conta de ${nome} excluída.`); }
+      catch (e) { if (!caiu(e)) mostraErro("eErro", e.message); }
+      finally { b.disabled = false; }
+    });
+
+    $("fEd").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (ED.criado) { fecha(); return; }
+      const nome = $("eNome").value.trim(), email = $("eEmail").value.trim(), senha = $("eSenha").value, papel = $("eTipo").value;
+      const perm = papel === "permanente", expira = perm ? null : doCampo($("ePrazo").value);
+      const pede = (t, id) => { mostraErro("eErro", t); if (id) $(id).focus(); };
+      if (!nome) return pede("Informe o nome.", "eNome");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return pede("Informe um e-mail válido.", "eEmail");
+      if ((ED.modo === "novo" || senha) && senha.length < 8) return pede("A senha precisa ter pelo menos 8 caracteres.", "eSenha");
+      if (!perm && !Number.isFinite(expira)) return pede("Informe a data do prazo.", "ePrazo");
+      const acessos = S.funcoes.map((f) => f.chave).filter((k) => ED.acessos.has(k));
+      const b = $("eSalva"); b.disabled = true; mostraErro("eErro", "");
+      try {
+        if (ED.modo === "novo") {
+          const corpo = { nome, email, senha, papel, acessos };
+          if (!perm && ED.prazoMexido) corpo.expira = expira;
+          if (!$("eAtivo").checked) corpo.ativo = false;
+          await api("POST", "/usuarios", corpo);
+          ED.criado = { email, senha };
+          $("credEmail").textContent = email; $("credSenha").textContent = senha; $("edCred").hidden = false;
+          $("eSalva").textContent = "Concluir"; $("eCancela").hidden = true;
+          $("dlg").querySelector(".ed-corpo").scrollTop = 0;
+          aviso(`Conta criada: ${email}.`);
+        } else {
+          const u = ED.u, corpo = {};
+          if (nome !== u.nome) corpo.nome = nome;
+          if (email.toLowerCase() !== u.email) corpo.email = email;
+          if (senha) corpo.senha = senha;
+          if (papel !== u.papel) corpo.papel = papel;
+          if (!perm && ED.prazoMexido && expira !== u.expira) corpo.expira = expira;
+          if ($("eAtivo").checked !== u.ativo) corpo.ativo = $("eAtivo").checked;
+          if (acessos.join() !== u.acessos.join()) corpo.acessos = acessos;
+          if (!Object.keys(corpo).length) { fecha(); aviso("Nada mudou."); return; }
+          await api("PATCH", "/usuarios/" + encodeURIComponent(u.id), corpo);
+          fecha(); aviso(`Conta de ${nome} atualizada. Quem estiver com o app aberto recebe a mudança ao voltar para a aba ou em até 5 minutos.`);
+        }
+      } catch (er) { if (!caiu(er)) mostraErro("eErro", er.message); }
+      finally { b.disabled = false; }
+    });
+    $("dlg").addEventListener("close", () => { $("eCancela").hidden = false; ED = null; });
+    $("credCopia").addEventListener("click", () => {
+      const c = ED && ED.criado; if (!c) return;
+      const t = `Elettra App: ${S.url}/\nE-mail: ${c.email}\nSenha inicial: ${c.senha}`;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => aviso("Dados copiados.")).catch(() => aviso("Não foi possível copiar: selecione e copie à mão."));
+    });
+
+    // relógio: prazos "restam …" andam sozinhos
+    setInterval(() => { if (!$("painel").hidden) desenhaLista(); }, 60 * 1000);
+
+    // abertura: reconecta com a chave guardada
+    const g = lerGuardado();
+    if (g) { $("cUrl").value = g.url; $("cLembra").checked = g.lembra; conecta(g.url, g.chave, g.lembra, true); }
+    else setTimeout(() => $("cChave").focus(), 30);
+  })();
+  </script>
+</body>
+</html>
