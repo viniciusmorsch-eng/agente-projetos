@@ -9,15 +9,15 @@
   <link rel="icon" href="../marca/elettra-icone-app.svg" type="image/svg+xml" />
   <link rel="icon" href="../marca/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="../marca/elettra-icone-app-180.png" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
   <!--
-    Vendas e instalações de estações de recarga. Fala com a API local (FastAPI, pasta "Controle Interno\api-vendas"),
-    que roda no computador em http://127.0.0.1:8000. Os dados ficam só nesse computador (controle_vendas.db), nada vai
-    para o GitHub. O endereço da API fica salvo neste navegador (localStorage).
-  -->
-  <style>
+    Vendas e instalações de estações de recarga. Os dados ficam no Supabase do Elettra Projetos (tabelas vendas_*,
+    criadas por supabase/vendas.sql) e só quem está logado lê ou grava (RLS). O login é o mesmo do Elettra Projetos.
+  -->  <style>
     :root {
       --brand: #00D49A; --brand-ink: #04241A; --brand-soft: #9DEBD5;
       --chrome: #071B26; --painel: #0D2633; --painel2: #0F2B38; --campo: #0A202B;
@@ -228,16 +228,18 @@
     <h1>Vendas e instalações</h1>
     <p class="sub">Estações de recarga vendidas, valor de cada venda, dados da estação e andamento da instalação.</p>
 
-    <!-- 1. conexão com a API local -->
-    <form class="cartao conexao" id="fConexao" autocomplete="off">
-      <h2>Conectar à API</h2>
-      <p>A API roda no seu computador. Abra o <b>iniciar.bat</b> da pasta <b>Controle Interno\api-vendas</b> e conecte aqui.</p>
-      <label class="campo">Endereço da API
-        <span class="entrada"><input id="cUrl" type="url" required spellcheck="false" value="http://127.0.0.1:8000" /></span>
+    <!-- 1. login -->
+    <form class="cartao conexao" id="fConexao" autocomplete="on">
+      <h2>Entrar</h2>
+      <p>Use o mesmo e-mail e senha do <b>Elettra Projetos</b>.</p>
+      <label class="campo">E-mail
+        <span class="entrada"><input id="cEmail" type="email" required autocomplete="username" /></span>
+      </label>
+      <label class="campo">Senha
+        <span class="entrada"><input id="cSenha" type="password" required autocomplete="current-password" /></span>
       </label>
       <p class="erro" id="cErro" hidden></p>
-      <div><button type="submit" class="btn pri" id="cBtn">Conectar</button></div>
-      <p class="nota">Se o navegador perguntar se a página pode acessar a rede local, escolha <b>Permitir</b>.</p>
+      <div><button type="submit" class="btn pri" id="cBtn">Entrar</button></div>
     </form>
 
     <!-- 2. painel -->
@@ -271,8 +273,7 @@
       <div class="lista" id="lista"></div>
       <div class="barra" style="margin-top:18px">
         <span class="servidor" id="servidor"></span><span class="esp"></span>
-        <a class="btn mini" id="bDocs" target="_blank" rel="noopener" title="Abre a documentação da API">Documentação da API</a>
-        <button type="button" class="btn mini" id="bSair" title="Volta à tela de conexão">Desconectar</button>
+        <button type="button" class="btn mini" id="bSair" title="Sai da conta neste navegador">Sair</button>
       </div>
     </section>
   </main>
@@ -380,8 +381,7 @@
     "use strict";
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    const GUARDA = "elettra.vendas.api";
-    const S = { url: "", vendas: [], clientes: [], estoque: [], resumo: null, filtro: "todas", busca: "" };
+    const S = { vendas: [], clientes: [], estoque: [], resumo: null, filtro: "todas", busca: "" };
     let ED = null; // { venda | null }
 
     const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -395,59 +395,84 @@
     function aviso(t) { const a = $("aviso"); a.textContent = t; a.classList.add("on"); clearTimeout(avisoT); avisoT = setTimeout(() => a.classList.remove("on"), 3600); }
     function mostraErro(id, t) { const e = $(id); e.textContent = t || ""; e.hidden = !t; }
 
-    // ---------- API ----------
-    async function api(metodo, caminho, corpo) {
-      let r;
-      try {
-        r = await fetch(S.url + caminho, {
-          method: metodo, cache: "no-store",
-          headers: corpo ? { "Content-Type": "application/json" } : {},
-          body: corpo ? JSON.stringify(corpo) : undefined,
-        });
-      } catch (e) {
-        throw new Error("A API não respondeu. Confira se o iniciar.bat está aberto e se o navegador tem permissão de acessar a rede local.");
+    // ---------- dados (Supabase) ----------
+    const CFG = window.HUD_CONFIG || {};
+    const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    const ERROS = {
+      "23505": "Já existe um registro com esse dado (nº de série repetido ou estação já vendida).",
+      "23503": "Registro em uso por outro (ex.: cliente com vendas).",
+      "23514": "Algum valor está fora do permitido (UF com 2 letras, valores não negativos, potência maior que zero).",
+      "42501": "Sem permissão. Entre de novo.",
+      "PGRST205": "As tabelas de vendas ainda não existem no Supabase. Rode supabase/vendas.sql no SQL Editor.",
+      "42P01": "As tabelas de vendas ainda não existem no Supabase. Rode supabase/vendas.sql no SQL Editor.",
+    };
+    async function q(promessa) {
+      const { data, error } = await promessa;
+      if (error) {
+        if (error.code === "PGRST301" || /JWT/i.test(error.message)) { mostraLogin("Sua sessão expirou. Entre de novo."); }
+        throw new Error(ERROS[error.code] || error.message);
       }
-      if (r.status === 204) return null;
-      let j = null; try { j = await r.json(); } catch (e) {}
-      if (!r.ok) {
-        let m = j && j.detail;
-        if (Array.isArray(m)) m = m.map((x) => `${(x.loc || []).slice(1).join(".")}: ${x.msg}`).join("; ");
-        throw new Error(m || `A API respondeu ${r.status}.`);
-      }
-      return j;
+      return data;
     }
-    function qs() {
-      const p = new URLSearchParams();
-      if ($("pIni").value) p.set("inicio", $("pIni").value);
-      if ($("pFim").value) p.set("fim", $("pFim").value);
-      const s = p.toString(); return s ? "?" + s : "";
+    const SEL_VENDA = "*, cliente:vendas_clientes(*), estacao:vendas_estacoes(*), instalacao:vendas_instalacoes(*)";
+    const umOuNulo = (x) => (Array.isArray(x) ? x[0] || null : x || null);
+
+    function resumir(vendas) {
+      const fech = vendas.filter((v) => v.status === "fechada");
+      const soma = (arr, f) => arr.reduce((t, x) => t + Number(f(x) || 0), 0);
+      const agrupa = (f) => {
+        const g = new Map();
+        fech.forEach((v) => { const k = f(v) || "(não informado)"; const o = g.get(k) || { chave: k, quantidade: 0, faturamento: 0 }; o.quantidade++; o.faturamento += Number(v.valor_total); g.set(k, o); });
+        return [...g.values()].sort((a, b) => (a.chave < b.chave ? -1 : 1));
+      };
+      const st = {}; let sem = 0;
+      fech.forEach((v) => (v.instalacao ? (st[v.instalacao.status] = (st[v.instalacao.status] || 0) + 1) : sem++));
+      const total = soma(fech, (v) => v.valor_total);
+      return {
+        estacoes_vendidas: fech.length, faturamento_total: total, ticket_medio: fech.length ? total / fech.length : 0,
+        potencia_total_kw: soma(fech, (v) => v.estacao.potencia_kw), instalacoes_por_status: st, vendas_sem_instalacao: sem,
+        por_mes: agrupa((v) => v.data_venda.slice(0, 7)), por_modelo: agrupa((v) => v.estacao.modelo), por_vendedor: agrupa((v) => v.vendedor),
+      };
     }
     async function carrega() {
-      const [vendas, resumo, clientes, estoque] = await Promise.all([
-        api("GET", "/vendas" + qs()), api("GET", "/relatorios/resumo" + qs()),
-        api("GET", "/clientes"), api("GET", "/estacoes?disponivel=true"),
+      let qv = sb.from("vendas").select(SEL_VENDA).order("data_venda", { ascending: false }).order("id", { ascending: false });
+      if ($("pIni").value) qv = qv.gte("data_venda", $("pIni").value);
+      if ($("pFim").value) qv = qv.lte("data_venda", $("pFim").value);
+      const [vendas, clientes, estacoes] = await Promise.all([
+        q(qv),
+        q(sb.from("vendas_clientes").select("*").order("nome")),
+        q(sb.from("vendas_estacoes").select("*, vendas(id)").order("id")),
       ]);
-      Object.assign(S, { vendas, resumo, clientes, estoque });
+      vendas.forEach((v) => { v.instalacao = umOuNulo(v.instalacao); });
+      Object.assign(S, { vendas, clientes, estoque: estacoes.filter((e) => !umOuNulo(e.vendas)), resumo: resumir(vendas) });
       desenha();
     }
 
-    // ---------- conexão ----------
-    async function conecta(url, quieto) {
-      S.url = url.trim().replace(/\/+$/, "");
-      mostraErro("cErro", "");
-      const b = $("cBtn"); b.disabled = true; b.textContent = "Conectando…";
-      try {
-        await carrega();
-        try { localStorage.setItem(GUARDA, S.url); } catch (e) {}
-        $("fConexao").hidden = true; $("painel").hidden = false;
-        $("servidor").textContent = S.url; $("bDocs").href = S.url + "/docs";
-        if (!quieto) aviso("Conectado à API de vendas.");
-      } catch (e) {
-        if (!quieto) mostraErro("cErro", e.message);
-      } finally { b.disabled = false; b.textContent = "Conectar"; }
+    // ---------- login ----------
+    function mostraLogin(msg) {
+      $("painel").hidden = true; $("fConexao").hidden = false;
+      mostraErro("cErro", msg || "");
+      if ($("dlg").open) $("dlg").close();
     }
-    $("fConexao").addEventListener("submit", (e) => { e.preventDefault(); conecta($("cUrl").value); });
-    $("bSair").addEventListener("click", () => { $("painel").hidden = true; $("fConexao").hidden = false; $("cUrl").value = S.url; });
+    async function entrou(sessao, quieto) {
+      $("fConexao").hidden = true; $("painel").hidden = false;
+      $("servidor").textContent = sessao.user.email;
+      try { await carrega(); if (!quieto) aviso("Bem-vindo!"); } catch (e) { aviso(e.message); }
+    }
+    $("fConexao").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      mostraErro("cErro", "");
+      const b = $("cBtn"); b.disabled = true; b.textContent = "Entrando…";
+      const { data, error } = await sb.auth.signInWithPassword({ email: $("cEmail").value.trim(), password: $("cSenha").value });
+      b.disabled = false; b.textContent = "Entrar";
+      if (error) {
+        mostraErro("cErro", error.code === "invalid_credentials" ? "E-mail ou senha inválidos." : `Não foi possível entrar: ${error.message}`);
+        return;
+      }
+      $("cSenha").value = "";
+      entrou(data.session);
+    });
+    $("bSair").addEventListener("click", async () => { await sb.auth.signOut(); S.vendas = []; mostraLogin(); });
     const atualiza = async (msg) => { try { await carrega(); if (msg) aviso(msg); } catch (e) { aviso(e.message); } };
     $("bAtualiza").addEventListener("click", () => atualiza("Dados atualizados."));
 
@@ -581,7 +606,7 @@
     $("eExclui").addEventListener("click", async () => {
       const b = $("eExclui");
       if (!b.classList.contains("armado")) { b.classList.add("armado"); b.textContent = "Clique de novo para excluir"; armT = setTimeout(desarma, 4000); return; }
-      try { await api("DELETE", "/vendas/" + ED.v.id); fecha(); await atualiza("Venda excluída. A estação voltou ao estoque."); }
+      try { await q(sb.from("vendas").delete().eq("id", ED.v.id)); fecha(); await atualiza("Venda excluída. A estação voltou ao estoque."); }
       catch (e) { mostraErro("eErro", e.message); }
     });
 
@@ -593,10 +618,10 @@
         let clienteId = $("eCliente").value;
         if (clienteId === "novo") {
           if (!$("ncNome").value.trim()) throw new Error("Informe o nome do novo cliente.");
-          const c = await api("POST", "/clientes", {
+          const c = await q(sb.from("vendas_clientes").insert({
             nome: $("ncNome").value.trim(), cpf_cnpj: $("ncDoc").value.trim() || null, telefone: $("ncTel").value.trim() || null,
             cidade: $("ncCid").value.trim() || null, uf: $("ncUf").value.trim().toUpperCase() || null, email: $("ncEmail").value.trim() || null,
-          });
+          }).select().single());
           clienteId = c.id;
         }
         const venda = {
@@ -612,25 +637,32 @@
         if (!ED.v) {
           const daEstoque = $("eEstoque").value !== "nova";
           if (!daEstoque && (!est.modelo || !est.potencia_kw)) throw new Error("Informe o modelo e a potência da estação.");
-          await api("POST", "/vendas", Object.assign(venda, daEstoque ? { estacao_id: +$("eEstoque").value } : { estacao: est }, inst ? { instalacao: inst } : {}));
+          const estacaoId = daEstoque ? +$("eEstoque").value : (await q(sb.from("vendas_estacoes").insert(est).select("id").single())).id;
+          let nova;
+          try { nova = await q(sb.from("vendas").insert(Object.assign(venda, { estacao_id: estacaoId })).select("id").single()); }
+          catch (e) { if (!daEstoque) await sb.from("vendas_estacoes").delete().eq("id", estacaoId); throw e; }
+          if (inst) {
+            try { await q(sb.from("vendas_instalacoes").insert(Object.assign({ venda_id: nova.id }, inst))); }
+            catch (e) { fecha(); await atualiza(); throw new Error("Venda registrada, mas a instalação não: " + e.message); }
+          }
           fecha(); await atualiza("Venda registrada.");
         } else {
           const v = ED.v;
           for (const k of ["modelo", "potencia_kw", "tipo_corrente", "tipo_conector"]) if (est[k] == null) delete est[k];
-          await api("PATCH", "/vendas/" + v.id, venda);
-          await api("PATCH", "/estacoes/" + v.estacao_id, est);
-          if (inst && v.instalacao) await api("PATCH", "/instalacoes/" + v.instalacao.id, inst);
-          else if (inst) await api("POST", "/instalacoes", Object.assign({ venda_id: v.id }, inst));
-          else if (v.instalacao) await api("DELETE", "/instalacoes/" + v.instalacao.id);
+          await q(sb.from("vendas").update(venda).eq("id", v.id));
+          await q(sb.from("vendas_estacoes").update(est).eq("id", v.estacao_id));
+          if (inst && v.instalacao) await q(sb.from("vendas_instalacoes").update(inst).eq("id", v.instalacao.id));
+          else if (inst) await q(sb.from("vendas_instalacoes").insert(Object.assign({ venda_id: v.id }, inst)));
+          else if (v.instalacao) await q(sb.from("vendas_instalacoes").delete().eq("id", v.instalacao.id));
           fecha(); await atualiza("Venda salva.");
         }
       } catch (e) { mostraErro("eErro", e.message); }
       finally { b.disabled = false; }
     });
 
-    // abre já conectado se a API estiver no ar
-    let salvo = null; try { salvo = localStorage.getItem(GUARDA); } catch (e) {}
-    if (salvo) { $("cUrl").value = salvo; conecta(salvo, true); }
+    // já logado (mesma sessão do Elettra Projetos neste navegador)?
+    sb.auth.getSession().then(({ data }) => { if (data.session) entrou(data.session, true); });
+    sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") mostraLogin(); });
   })();
   </script>
 </body>
