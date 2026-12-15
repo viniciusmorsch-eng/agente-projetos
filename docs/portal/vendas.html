@@ -5,377 +5,227 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Elettra · Vendas e Instalações</title>
   <meta name="robots" content="noindex" />
-  <meta name="theme-color" content="#071B26" />
+  <meta name="theme-color" content="#161E33" />
+  <!--
+    Vendas e instalações de estações de recarga. Mesmo visual do Elettra Projetos (../style.css).
+    Os dados ficam no Supabase do Elettra Projetos (tabelas vendas_*, criadas por supabase/vendas.sql) e só quem está
+    logado lê ou grava (RLS). O login é o mesmo do Elettra Projetos.
+  -->
   <link rel="icon" href="../marca/elettra-icone-app.svg" type="image/svg+xml" />
   <link rel="icon" href="../marca/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="../marca/elettra-icone-app-180.png" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="../config.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
-  <!--
-    Vendas e instalações de estações de recarga. Os dados ficam no Supabase do Elettra Projetos (tabelas vendas_*,
-    criadas por supabase/vendas.sql) e só quem está logado lê ou grava (RLS). O login é o mesmo do Elettra Projetos.
-  -->  <style>
-    :root {
-      --brand: #00D49A; --brand-ink: #04241A; --brand-soft: #9DEBD5;
-      --chrome: #071B26; --painel: #0D2633; --painel2: #0F2B38; --campo: #0A202B;
-      --linha: #1A3542; --linha2: #25414E;
-      --texto: #E8F0F2; --suave: #8FA8B2; --fraco: #6A838D;
-      --alerta: #F4A340; --erro: #E45E5E;
-      --f-h: "Manrope", "Inter", system-ui, sans-serif;
-      --f-b: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      --f-m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
-      color-scheme: dark;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; }
-    body {
-      font: 15px/1.5 var(--f-b); color: var(--texto);
-      background:
-        radial-gradient(90% 55% at 100% 100%, rgba(0, 212, 154, .10), transparent 60%),
-        radial-gradient(60% 40% at 0% 0%, rgba(0, 212, 154, .05), transparent 60%),
-        var(--chrome);
-      background-attachment: fixed; min-height: 100vh; display: flex; flex-direction: column;
-    }
-    a { color: inherit; }
-    button, input, select { font: inherit; color: inherit; }
-    [hidden] { display: none !important; }
-
-    .topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px clamp(20px, 5vw, 56px) 0; }
-    .topo img { display: block; height: 34px; width: auto; }
-    .voltar { color: var(--suave); text-decoration: none; font: 600 14px/1 var(--f-h); display: inline-flex; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 10px; }
-    .voltar:hover { color: var(--brand); background: rgba(0, 212, 154, .06); }
-
-    main { flex: 1; width: 100%; max-width: 1080px; margin: 0 auto; padding: clamp(28px, 6vh, 56px) clamp(20px, 5vw, 40px) 48px; }
-    .chamada { font: 700 12px/1 var(--f-h); letter-spacing: .14em; text-transform: uppercase; color: var(--brand); margin: 0 0 12px; }
-    h1 { font: 800 clamp(26px, 4vw, 38px)/1.1 var(--f-h); letter-spacing: -.025em; margin: 0 0 10px; }
-    .sub { color: var(--suave); margin: 0 0 28px; max-width: 640px; }
-
-    .cartao { background: linear-gradient(180deg, var(--painel2), var(--painel)); border: 1px solid var(--linha); border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
-    .conexao { max-width: 520px; padding: 26px; display: grid; gap: 16px; }
-    .conexao h2 { font: 800 19px/1.2 var(--f-h); margin: 0; }
-    .conexao p { margin: 0; color: var(--suave); font-size: 14px; }
-
-    label.campo { display: grid; gap: 6px; font: 600 13px/1.2 var(--f-h); color: var(--suave); }
-    .entrada { display: flex; align-items: center; background: var(--campo); border: 1px solid var(--linha2); border-radius: 10px; transition: border-color .15s; }
-    .entrada:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 212, 154, .15); }
-    .entrada input, .entrada select { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; padding: 10px 12px; font-size: 14.5px; }
-    .entrada select { appearance: none; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, var(--suave) 50%), linear-gradient(135deg, var(--suave) 50%, transparent 50%); background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
-    .entrada select option { background: var(--painel); }
-    .entrada input:disabled, .entrada select:disabled { color: var(--fraco); cursor: not-allowed; }
-    .entrada .mini { flex: none; margin-right: 6px; }
-    .marca-check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--suave); cursor: pointer; }
-    .marca-check input { accent-color: var(--brand); width: 16px; height: 16px; }
-
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--linha2); background: rgba(255, 255, 255, .03); padding: 9px 14px; border-radius: 10px; font: 700 13.5px/1 var(--f-h); cursor: pointer; transition: background .15s, border-color .15s, color .15s; white-space: nowrap; }
-    .btn:hover { border-color: rgba(0, 212, 154, .5); color: var(--brand-soft); }
-    .btn:focus-visible, .linha-usu:focus-visible, .chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .btn:disabled { opacity: .5; cursor: progress; }
-    .btn.pri { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 18px rgba(0, 212, 154, .2); }
-    .btn.pri:hover { background: #00B583; color: var(--brand-ink); }
-    .btn.perigo { color: #F3A5A5; border-color: rgba(228, 94, 94, .45); }
-    .btn.perigo:hover { background: rgba(228, 94, 94, .12); color: #FFC9C9; border-color: var(--erro); }
-    .btn.perigo.armado { background: var(--erro); color: #fff; border-color: var(--erro); }
-    .btn.mini { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; }
-    .erro { color: #FFB4B4; background: rgba(228, 94, 94, .1); border: 1px solid rgba(228, 94, 94, .35); padding: 10px 12px; border-radius: 10px; font-size: 14px; margin: 0; }
-    .nota { color: var(--fraco); font-size: 13px; margin: 0; }
-    .nota b { color: var(--suave); font-weight: 600; }
-
-    /* painel conectado */
-    .barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
-    .busca { flex: 1 1 240px; max-width: 360px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { border: 1px solid var(--linha2); background: transparent; border-radius: 999px; padding: 6px 12px; font: 600 12.5px/1 var(--f-h); color: var(--suave); cursor: pointer; }
-    .chip[aria-pressed="true"] { background: rgba(0, 212, 154, .12); border-color: rgba(0, 212, 154, .55); color: var(--brand-soft); }
-    .barra .esp { flex: 1; }
-    .servidor { color: var(--fraco); font: 500 12.5px/1 var(--f-m); }
-
-    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .kpi { padding: 14px 16px; border-radius: 14px; background: rgba(255, 255, 255, .02); border: 1px solid var(--linha); }
-    .kpi b { display: block; font: 700 24px/1.1 var(--f-m); }
-    .kpi span { color: var(--suave); font-size: 13px; }
-    .kpi.alerta b { color: var(--alerta); }
-    .kpi.erro-k b { color: var(--erro); }
-
-    .lista { display: grid; gap: 8px; }
-    .linha-usu { display: grid; grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: linear-gradient(180deg, var(--painel2), var(--painel)); border: 1px solid var(--linha); cursor: pointer; text-align: left; width: 100%; transition: border-color .15s, transform .15s; }
-    .linha-usu:hover { border-color: rgba(0, 212, 154, .5); transform: translateY(-1px); }
-    .ini { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font: 800 15px/1 var(--f-h); color: var(--brand); background: rgba(0, 212, 154, .08); border: 1px solid rgba(0, 212, 154, .22); }
-    .linha-usu.inativa .ini { color: var(--fraco); background: rgba(255, 255, 255, .03); border-color: var(--linha2); }
-    .quem { min-width: 0; }
-    .quem b { display: block; font: 700 15px/1.3 var(--f-h); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .quem span { display: block; color: var(--suave); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .col small { display: block; color: var(--fraco); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-h); font-weight: 700; }
-    .col span { font-size: 13.5px; }
-    .venc { color: var(--erro); }
-    .perto { color: var(--alerta); }
-    .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-    .tag { padding: 4px 9px; border-radius: 999px; font: 700 11.5px/1.2 var(--f-h); border: 1px solid var(--linha2); color: var(--suave); white-space: nowrap; }
-    .tag.teste { color: var(--alerta); border-color: rgba(244, 163, 64, .45); background: rgba(244, 163, 64, .08); }
-    .tag.normal { color: var(--brand-soft); border-color: rgba(0, 212, 154, .4); background: rgba(0, 212, 154, .08); }
-    .tag.permanente { color: #BFD7FF; border-color: rgba(120, 160, 230, .45); background: rgba(120, 160, 230, .08); }
-    .tag.suspensa { color: #FFB4B4; border-color: rgba(228, 94, 94, .45); background: rgba(228, 94, 94, .1); }
-    .vazio { text-align: center; color: var(--suave); padding: 36px 16px; border: 1px dashed var(--linha2); border-radius: 14px; }
-
-    /* editor */
-    dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--linha2); border-radius: 18px; background: var(--painel); color: var(--texto); box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
-    dialog::backdrop { background: rgba(3, 12, 17, .72); backdrop-filter: blur(2px); }
-    .ed { display: flex; flex-direction: column; max-height: calc(100vh - 26px); }
-    .ed-topo { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--linha); }
-    .ed-topo h2 { flex: 1; margin: 0; font: 800 19px/1.2 var(--f-h); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .fechar { width: 34px; height: 34px; padding: 0; border-radius: 10px; }
-    .ed-corpo { overflow: auto; padding: 18px 22px; display: grid; gap: 22px; }
-    .grupo { display: grid; gap: 12px; }
-    .grupo h3 { margin: 0; font: 700 12px/1 var(--f-h); letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
-    .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .linha-acao { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .credenciais { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(0, 212, 154, .4); background: rgba(0, 212, 154, .07); }
-    .credenciais code { font: 500 14px/1.4 var(--f-m); color: var(--brand-soft); word-break: break-all; }
-
-    .funcoes { display: grid; border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
-    .func { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--linha); cursor: pointer; }
-    .func:first-child { border-top: 0; }
-    .func:hover { background: rgba(255, 255, 255, .02); }
-    .func b { display: block; font: 700 14px/1.3 var(--f-h); }
-    .func .desc { display: block; color: var(--suave); font-size: 12.5px; line-height: 1.4; }
-    .chave { display: flex; align-items: center; gap: 10px; font: 700 12.5px/1 var(--f-h); min-width: 128px; justify-content: flex-end; }
-    .chave .rot { width: 74px; text-align: right; color: var(--fraco); }
-    .chave input { appearance: none; margin: 0; width: 42px; height: 24px; border-radius: 999px; background: #33505D; position: relative; cursor: pointer; transition: background .15s; flex: none; }
-    .chave input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #E8F0F2; transition: transform .15s; }
-    .chave input:checked { background: var(--brand); }
-    .chave input:checked::after { transform: translateX(18px); background: #fff; }
-    .chave input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .chave input:checked + .rot { color: var(--brand); }
-    .func.off .chave .rot { color: #F3A5A5; }
-    .contagem { color: var(--suave); font-size: 13px; }
-
-    .ed-rodape { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--linha); background: rgba(0, 0, 0, .12); }
-    .ed-rodape .esp { flex: 1; }
-    .ed-rodape .erro { flex-basis: 100%; }
-
-    .aviso { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: var(--painel2); border: 1px solid rgba(0, 212, 154, .5); color: var(--texto); padding: 11px 16px; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); transition: opacity .2s, transform .2s; font-size: 14px; max-width: calc(100vw - 32px); z-index: 10; }
-    .aviso.on { opacity: 1; transform: translate(-50%, 0); }
-
-    footer { padding: 20px clamp(20px, 5vw, 56px) 28px; color: var(--fraco); font-size: 12.5px; }
-    footer b { color: var(--suave); font-weight: 600; }
-    footer em { font-style: normal; color: var(--brand); }
-
-    @media (max-width: 820px) {
-      .linha-usu { grid-template-columns: 44px minmax(0, 1fr) auto; }
-      .linha-usu .col { display: none; }
-      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 560px) {
-      .g2 { grid-template-columns: 1fr; }
-      .linha-usu .tags { display: none; }
-      .chave { min-width: 0; }
-      .chave .rot { display: none; }
-    }
-    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-  </style>
-
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css" />
   <style>
-    .periodo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .periodo .entrada { width: 160px; }
-    .periodo small { color: var(--fraco); font: 700 11.5px/1 var(--f-h); text-transform: uppercase; letter-spacing: .06em; }
-    .kpi small { display: block; color: var(--fraco); font-size: 12px; margin-top: 2px; }
-    .resumos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
-    .bloco { padding: 14px 16px; }
-    .bloco h3 { margin: 0 0 10px; font: 700 12px/1 var(--f-h); letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
-    .barras { display: grid; gap: 8px; }
-    .barra-l { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13px; }
-    .barra-l b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .barra-l span { color: var(--suave); font-family: var(--f-m); font-size: 12px; }
-    .barra-l i { grid-column: 1 / -1; display: block; height: 6px; border-radius: 4px; background: rgba(255,255,255,.05); overflow: hidden; }
-    .barra-l i::after { content: ""; display: block; height: 100%; width: var(--p); background: var(--brand); border-radius: 4px; }
-    .bloco .nota { font-size: 12.5px; }
-    .linha-venda { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.4fr) minmax(0, 1fr) 130px 128px; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: linear-gradient(180deg, var(--painel2), var(--painel)); border: 1px solid var(--linha); cursor: pointer; text-align: left; width: 100%; transition: border-color .15s, transform .15s; }
-    .linha-venda:hover { border-color: rgba(0, 212, 154, .5); transform: translateY(-1px); }
-    .linha-venda:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .valor { font: 700 15px/1.2 var(--f-m); text-align: right; }
-    .linha-venda .tags { justify-content: flex-start; }
-    .tag.fechada, .tag.concluida { color: var(--brand-soft); border-color: rgba(0, 212, 154, .4); background: rgba(0, 212, 154, .08); }
-    .tag.orcamento, .tag.pendente, .tag.agendada, .tag.em_andamento { color: var(--alerta); border-color: rgba(244, 163, 64, .45); background: rgba(244, 163, 64, .08); }
-    .tag.cancelada { color: #FFB4B4; border-color: rgba(228, 94, 94, .45); background: rgba(228, 94, 94, .1); }
-    .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-    .g2 > *, .g3 > *, .g4 > * { min-width: 0; }
-    label.campo { grid-template-columns: minmax(0, 1fr); }
-    .total-ed { font: 700 16px/1.2 var(--f-m); color: var(--brand-soft); }
-    @media (max-width: 820px) {
-      .resumos { grid-template-columns: 1fr; }
-      .linha-venda { grid-template-columns: minmax(0, 1fr) auto; }
-      .linha-venda .col { display: none; }
-      .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .linha-venda .est { grid-column: 1; grid-row: 2; }
-      .linha-venda .cli { grid-column: 1; grid-row: 1; } .linha-venda .valor { grid-column: 2; grid-row: 1; }
-      .linha-venda .tags { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+    /* só o que a página de vendas tem a mais que o Elettra Projetos */
+    .periodo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .periodo input { width: 150px; padding: 7px 10px; }
+    .periodo .rot { font: 700 11px/1 var(--f-h); letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+    .resumos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
+    @media (max-width: 980px) { .resumos { grid-template-columns: 1fr; } }
+    .resumos .metricas { padding: 14px 16px; }
+    .resumos .vazio { padding: 18px 16px; }
+    .painel-vendas > header .dir .filtros { margin: 0; }
+    tbody tr.venda { cursor: pointer; }
+    .t-sub { color: var(--suave); font-size: 12.5px; margin-top: 2px; }
+    .s-fechada, .s-concluida { --c: var(--verde); }
+    .s-orcamento, .s-agendada { --c: var(--azul); }
+    .s-em_andamento { --c: var(--acento); }
+    .s-cancelada { --c: var(--fraco); }
+    .s-sem { --c: var(--amarelo); }
+    .modal-corpo h3 { grid-column: 1 / -1; margin: 6px 0 -4px; font: 700 11px/1 var(--f-h); letter-spacing: .08em; text-transform: uppercase; color: var(--acento); }
+    .modal-corpo .cheio.linha { display: flex; gap: 8px; align-items: center; }
+    .modal-corpo .tres { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .modal-corpo .quatro { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 560px) { .modal-corpo .tres, .modal-corpo .quatro { grid-template-columns: 1fr 1fr; } }
+    .modal-corpo .marca-check { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--texto); cursor: pointer; }
+    .modal-corpo .marca-check input { width: 16px; height: 16px; accent-color: var(--brand); }
+    .total-modal { margin-left: auto; margin-right: 8px; font: 600 15px var(--mono); color: var(--acento); }
+    .modal-rodape .erro { margin-right: auto; align-self: center; }
+    .modal-rodape .esp { flex: 1; }
+    dialog.largo { width: min(760px, calc(100vw - 24px)); }
+    .topo .voltar-portal { color: var(--suave); font-size: 13px; }
+    .topo .voltar-portal:hover { color: var(--acento); }
+    @media (max-width: 760px) {
+      .col-inst, .col-data { display: none; }
+      #usuario, .topo .voltar-portal { display: none; }
     }
-    @media (max-width: 560px) { .g3, .g4 { grid-template-columns: 1fr; } .linha-venda .tags { display: none; } .kpi b { font-size: 18px; } .periodo .entrada { width: calc(50% - 4px); } }
   </style>
-<body>
+</head>
+<body class="tela-login">
   <header class="topo">
-    <a href="./" title="Volta ao Portal Elettra"><img src="../marca/elettra-logo.svg" alt="Elettra — Engenharia &amp; Software" width="156" height="34" /></a>
-    <a class="voltar" href="./" title="Volta à escolha de aplicativos">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Portal
+    <a class="marca" href="./" title="Voltar ao Portal Elettra">
+      <img src="../marca/elettra-logo.svg" alt="Elettra — Engenharia & Software" width="150" height="33" />
+      <span class="marca-sep" aria-hidden="true"></span>
+      <span class="marca-mod">Vendas</span>
     </a>
+    <div class="topo-dir">
+      <a class="voltar-portal" href="./">← Portal</a>
+      <span id="usuario" class="mono suave"></span>
+      <button id="bSair" class="btn fantasma" title="Sair da sua conta neste navegador">Sair</button>
+    </div>
   </header>
 
-  <main>
-    <p class="chamada">Controle interno</p>
-    <h1>Vendas e instalações</h1>
-    <p class="sub">Estações de recarga vendidas, valor de cada venda, dados da estação e andamento da instalação.</p>
+  <main id="app">
+    <!-- login (mesma tela do Elettra Projetos) -->
+    <div class="entrada" id="telaLogin">
+      <section class="entrada-marca">
+        <img src="../marca/elettra-logo.svg" alt="Elettra — Engenharia & Software" />
+        <div class="entrada-texto">
+          <div class="assinatura">Planeje. Dimensione. <b>Conecte.</b></div>
+          <h2>Vendas e instalações de estações de recarga, num só <em>painel</em>.</h2>
+        </div>
+        <div class="entrada-rodape">© <span id="ano"></span> Elettra</div>
+      </section>
+      <section class="entrada-form">
+        <form class="login" id="fLogin">
+          <img class="logo-celular" src="../marca/elettra-logo.svg" alt="Elettra" />
+          <h1>Entrar</h1>
+          <p>Use o mesmo e-mail e senha do Elettra Projetos.</p>
+          <label class="campo"><span>E-mail</span><input type="email" id="cEmail" required autocomplete="username" /></label>
+          <label class="campo"><span>Senha</span><input type="password" id="cSenha" required autocomplete="current-password" /></label>
+          <div class="erro" id="cErro"></div>
+          <button class="btn primario" type="submit" id="cBtn">Entrar</button>
+        </form>
+        <div class="rodape">Elettra · Engenharia &amp; Software · <a href="./" style="text-decoration:underline">Voltar ao portal</a></div>
+      </section>
+    </div>
 
-    <!-- 1. login -->
-    <form class="cartao conexao" id="fConexao" autocomplete="on">
-      <h2>Entrar</h2>
-      <p>Use o mesmo e-mail e senha do <b>Elettra Projetos</b>.</p>
-      <label class="campo">E-mail
-        <span class="entrada"><input id="cEmail" type="email" required autocomplete="username" /></span>
-      </label>
-      <label class="campo">Senha
-        <span class="entrada"><input id="cSenha" type="password" required autocomplete="current-password" /></span>
-      </label>
-      <p class="erro" id="cErro" hidden></p>
-      <div><button type="submit" class="btn pri" id="cBtn">Entrar</button></div>
-    </form>
+    <!-- painel -->
+    <div id="painel" hidden>
+      <div class="titulo-pagina">
+        <div><h1>Vendas e instalações</h1><div class="sub" id="subtitulo"></div></div>
+        <div class="acoes">
+          <button class="btn" id="bAtualiza" title="Busca os dados de novo">Atualizar</button>
+          <button class="btn primario" id="bNovo" title="Registrar uma nova venda">+ Nova venda</button>
+        </div>
+      </div>
 
-    <!-- 2. painel -->
-    <section id="painel" hidden>
-      <div class="barra">
+      <div class="filtros">
         <div class="periodo">
-          <small>Período</small>
-          <span class="entrada"><input id="pIni" type="date" aria-label="Data inicial" /></span>
-          <span class="entrada"><input id="pFim" type="date" aria-label="Data final" /></span>
-          <button type="button" class="btn mini" data-p="mes" title="Mostra só este mês">Este mês</button>
-          <button type="button" class="btn mini" data-p="ano" title="Mostra só este ano">Este ano</button>
-          <button type="button" class="btn mini" data-p="tudo" title="Tira o filtro de datas">Tudo</button>
+          <span class="rot">Período</span>
+          <input id="pIni" type="date" aria-label="Data inicial" />
+          <input id="pFim" type="date" aria-label="Data final" />
+        </div>
+        <div class="chips" id="periodos">
+          <button class="chip" data-p="mes">Este mês</button>
+          <button class="chip" data-p="ano">Este ano</button>
+          <button class="chip ativo" data-p="tudo">Tudo</button>
         </div>
       </div>
-      <div class="kpis" id="kpis"></div>
-      <div class="resumos" id="resumos"></div>
 
-      <div class="barra">
-        <span class="entrada busca"><input id="busca" type="search" placeholder="Buscar cliente, modelo, nº de série ou vendedor" aria-label="Buscar venda" /></span>
-        <div class="chips" id="filtros" role="group" aria-label="Filtrar vendas">
-          <button type="button" class="chip" data-f="todas" aria-pressed="true">Todas</button>
-          <button type="button" class="chip" data-f="fechada" aria-pressed="false">Fechadas</button>
-          <button type="button" class="chip" data-f="orcamento" aria-pressed="false">Orçamentos</button>
-          <button type="button" class="chip" data-f="cancelada" aria-pressed="false">Canceladas</button>
-          <button type="button" class="chip" data-f="instalar" aria-pressed="false" title="Vendas fechadas com instalação ainda não concluída">A instalar</button>
-        </div>
-        <span class="esp"></span>
-        <button type="button" class="btn" id="bAtualiza" title="Busca os dados de novo na API">Atualizar</button>
-        <button type="button" class="btn pri" id="bNovo" title="Registra uma nova venda">+ Nova venda</button>
-      </div>
-      <div class="lista" id="lista"></div>
-      <div class="barra" style="margin-top:18px">
-        <span class="servidor" id="servidor"></span><span class="esp"></span>
-        <button type="button" class="btn mini" id="bSair" title="Sai da conta neste navegador">Sair</button>
-      </div>
-    </section>
+      <section class="kpis" id="kpis"></section>
+      <section class="resumos" id="resumos"></section>
+
+      <section class="painel painel-vendas">
+        <header>
+          <h2>Vendas</h2>
+          <div class="dir">
+            <div class="filtros">
+              <div class="busca"><input id="busca" type="search" placeholder="Buscar cliente, modelo, nº de série ou vendedor…" /></div>
+              <div class="chips" id="filtros">
+                <button class="chip ativo" data-f="todas">Todas</button>
+                <button class="chip" data-f="fechada">Fechadas</button>
+                <button class="chip" data-f="orcamento">Orçamentos</button>
+                <button class="chip" data-f="cancelada">Canceladas</button>
+                <button class="chip" data-f="instalar" title="Vendas fechadas com instalação ainda não concluída">A instalar</button>
+              </div>
+            </div>
+          </div>
+        </header>
+        <div class="tabela-wrap" id="lista"></div>
+      </section>
+    </div>
   </main>
 
-  <dialog id="dlg" aria-labelledby="edTit">
-    <form class="ed" id="fEd" method="dialog" autocomplete="off">
-      <div class="ed-topo">
+  <dialog id="dlg" class="largo" aria-labelledby="edTit">
+    <form id="fEd" method="dialog" autocomplete="off">
+      <header class="modal-topo">
         <h2 id="edTit">Nova venda</h2>
-        <span class="total-ed" id="eTotal"></span>
-        <button type="button" class="btn fechar" id="edFecha" aria-label="Fechar" title="Fecha sem salvar">✕</button>
-      </div>
-      <div class="ed-corpo">
-        <div class="grupo">
-          <h3>Cliente</h3>
-          <label class="campo">Cliente <span class="entrada"><select id="eCliente"></select></span></label>
-          <div id="eNovoCli" class="grupo" hidden>
-            <div class="g2">
-              <label class="campo">Nome <span class="entrada"><input id="ncNome" maxlength="200" /></span></label>
-              <label class="campo">CPF/CNPJ <span class="entrada"><input id="ncDoc" maxlength="20" /></span></label>
+        <span class="total-modal" id="eTotal"></span>
+        <button type="button" class="btn icone" id="edFecha" aria-label="Fechar" title="Fechar sem salvar (Esc)">✕</button>
+      </header>
+      <div class="modal-corpo">
+        <h3>Cliente</h3>
+        <label class="campo cheio"><span>Cliente</span><select id="eCliente"></select></label>
+        <div class="cheio" id="eNovoCli" hidden>
+          <div class="modal-corpo" style="padding:0;max-height:none;overflow:visible">
+            <label class="campo"><span>Nome</span><input id="ncNome" maxlength="200" /></label>
+            <label class="campo"><span>CPF/CNPJ</span><input id="ncDoc" maxlength="20" /></label>
+            <div class="tres">
+              <label class="campo"><span>Telefone</span><input id="ncTel" maxlength="30" /></label>
+              <label class="campo"><span>Cidade</span><input id="ncCid" maxlength="100" /></label>
+              <label class="campo"><span>UF</span><input id="ncUf" maxlength="2" /></label>
             </div>
-            <div class="g3">
-              <label class="campo">Telefone <span class="entrada"><input id="ncTel" maxlength="30" /></span></label>
-              <label class="campo">Cidade <span class="entrada"><input id="ncCid" maxlength="100" /></span></label>
-              <label class="campo">UF <span class="entrada"><input id="ncUf" maxlength="2" /></span></label>
-            </div>
-            <label class="campo">E-mail <span class="entrada"><input id="ncEmail" type="email" maxlength="200" /></span></label>
+            <label class="campo cheio"><span>E-mail</span><input id="ncEmail" type="email" maxlength="200" /></label>
           </div>
         </div>
 
-        <div class="grupo">
-          <h3>Venda</h3>
-          <div class="g3">
-            <label class="campo">Data <span class="entrada"><input id="vData" type="date" required /></span></label>
-            <label class="campo">Status <span class="entrada"><select id="vStatus">
-              <option value="fechada">Fechada</option><option value="orcamento">Orçamento</option><option value="cancelada">Cancelada</option></select></span></label>
-            <label class="campo">Vendedor <span class="entrada"><input id="vVend" maxlength="100" /></span></label>
-          </div>
-          <div class="g3">
-            <label class="campo">Valor do equipamento (R$) <span class="entrada"><input id="vEquip" type="number" min="0" step="0.01" required /></span></label>
-            <label class="campo">Valor da instalação (R$) <span class="entrada"><input id="vInst" type="number" min="0" step="0.01" value="0" /></span></label>
-            <label class="campo">Desconto (R$) <span class="entrada"><input id="vDesc" type="number" min="0" step="0.01" value="0" /></span></label>
-          </div>
-          <div class="g2">
-            <label class="campo">Forma de pagamento <span class="entrada"><input id="vPag" maxlength="50" list="pagamentos" /></span></label>
-            <label class="campo">Observações <span class="entrada"><input id="vObs" /></span></label>
-          </div>
-          <datalist id="pagamentos"><option value="PIX"><option value="Boleto"><option value="Cartão de crédito"><option value="Financiamento"><option value="Transferência"></datalist>
+        <h3>Venda</h3>
+        <div class="tres">
+          <label class="campo"><span>Data</span><input id="vData" type="date" required /></label>
+          <label class="campo"><span>Status</span><select id="vStatus">
+            <option value="fechada">Fechada</option><option value="orcamento">Orçamento</option><option value="cancelada">Cancelada</option></select></label>
+          <label class="campo"><span>Vendedor</span><input id="vVend" maxlength="100" /></label>
         </div>
-
-        <div class="grupo">
-          <h3>Estação</h3>
-          <label class="campo" id="eEstEstoqueL">Estação <span class="entrada"><select id="eEstoque"></select></span></label>
-          <div class="g3">
-            <label class="campo">Modelo <span class="entrada"><input id="sModelo" maxlength="100" /></span></label>
-            <label class="campo">Fabricante <span class="entrada"><input id="sFab" maxlength="100" /></span></label>
-            <label class="campo">Nº de série <span class="entrada"><input id="sSerie" maxlength="100" /></span></label>
-          </div>
-          <div class="g4">
-            <label class="campo">Potência (kW) <span class="entrada"><input id="sPot" type="number" min="0.1" step="0.1" /></span></label>
-            <label class="campo">Corrente <span class="entrada"><select id="sCorr"><option>AC</option><option>DC</option></select></span></label>
-            <label class="campo">Conector <span class="entrada"><input id="sCon" maxlength="30" list="conectores" value="Tipo 2" /></span></label>
-            <label class="campo">Nº conectores <span class="entrada"><input id="sQtd" type="number" min="1" step="1" value="1" /></span></label>
-          </div>
-          <datalist id="conectores"><option value="Tipo 2"><option value="CCS2"><option value="CHAdeMO"><option value="GB/T"><option value="Tipo 1"></datalist>
+        <div class="tres">
+          <label class="campo"><span>Valor do equipamento (R$)</span><input id="vEquip" type="number" min="0" step="0.01" required /></label>
+          <label class="campo"><span>Valor da instalação (R$)</span><input id="vInst" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="campo"><span>Desconto (R$)</span><input id="vDesc" type="number" min="0" step="0.01" value="0" /></label>
         </div>
+        <label class="campo"><span>Forma de pagamento</span><input id="vPag" maxlength="50" list="pagamentos" /></label>
+        <label class="campo"><span>Observações</span><input id="vObs" /></label>
+        <datalist id="pagamentos"><option value="PIX"><option value="Boleto"><option value="Cartão de crédito"><option value="Financiamento"><option value="Transferência"></datalist>
 
-        <div class="grupo">
-          <h3>Instalação</h3>
-          <label class="marca-check"><input type="checkbox" id="iTem" /> Esta venda tem instalação</label>
-          <div id="iCampos" class="grupo" hidden>
-            <div class="g3">
-              <label class="campo">Endereço <span class="entrada"><input id="iEnd" maxlength="300" /></span></label>
-              <label class="campo">Cidade <span class="entrada"><input id="iCid" maxlength="100" /></span></label>
-              <label class="campo">UF <span class="entrada"><input id="iUf" maxlength="2" /></span></label>
+        <h3>Estação</h3>
+        <label class="campo cheio" id="eEstEstoqueL"><span>Estação</span><select id="eEstoque"></select></label>
+        <div class="tres">
+          <label class="campo"><span>Modelo</span><input id="sModelo" maxlength="100" /></label>
+          <label class="campo"><span>Fabricante</span><input id="sFab" maxlength="100" /></label>
+          <label class="campo"><span>Nº de série</span><input id="sSerie" maxlength="100" /></label>
+        </div>
+        <div class="quatro">
+          <label class="campo"><span>Potência (kW)</span><input id="sPot" type="number" min="0.1" step="0.1" /></label>
+          <label class="campo"><span>Corrente</span><select id="sCorr"><option>AC</option><option>DC</option></select></label>
+          <label class="campo"><span>Conector</span><input id="sCon" maxlength="30" list="conectores" value="Tipo 2" /></label>
+          <label class="campo"><span>Nº conectores</span><input id="sQtd" type="number" min="1" step="1" value="1" /></label>
+        </div>
+        <datalist id="conectores"><option value="Tipo 2"><option value="CCS2"><option value="CHAdeMO"><option value="GB/T"><option value="Tipo 1"></datalist>
+
+        <h3>Instalação</h3>
+        <label class="marca-check"><input type="checkbox" id="iTem" /> Esta venda tem instalação</label>
+        <div class="cheio" id="iCampos" hidden>
+          <div class="modal-corpo" style="padding:0;max-height:none;overflow:visible">
+            <div class="tres">
+              <label class="campo"><span>Endereço</span><input id="iEnd" maxlength="300" /></label>
+              <label class="campo"><span>Cidade</span><input id="iCid" maxlength="100" /></label>
+              <label class="campo"><span>UF</span><input id="iUf" maxlength="2" /></label>
             </div>
-            <div class="g2">
-              <label class="campo">Status <span class="entrada"><select id="iStatus">
-                <option value="pendente">Pendente</option><option value="agendada">Agendada</option><option value="em_andamento">Em andamento</option>
-                <option value="concluida">Concluída</option><option value="cancelada">Cancelada</option></select></span></label>
-              <label class="campo">Técnico <span class="entrada"><input id="iTec" maxlength="100" /></span></label>
-            </div>
-            <div class="g2">
-              <label class="campo">Data agendada <span class="entrada"><input id="iAg" type="date" /></span></label>
-              <label class="campo">Data concluída <span class="entrada"><input id="iConc" type="date" /></span></label>
-            </div>
+            <label class="campo"><span>Status</span><select id="iStatus">
+              <option value="pendente">Pendente</option><option value="agendada">Agendada</option><option value="em_andamento">Em andamento</option>
+              <option value="concluida">Concluída</option><option value="cancelada">Cancelada</option></select></label>
+            <label class="campo"><span>Técnico</span><input id="iTec" maxlength="100" /></label>
+            <label class="campo"><span>Data agendada</span><input id="iAg" type="date" /></label>
+            <label class="campo"><span>Data concluída</span><input id="iConc" type="date" /></label>
           </div>
         </div>
       </div>
-      <div class="ed-rodape">
+      <footer class="modal-rodape">
         <button type="button" class="btn perigo" id="eExclui" title="Exclui a venda e a instalação (a estação volta ao estoque)">Excluir venda</button>
         <span class="esp"></span>
-        <button type="button" class="btn" id="eCancela">Cancelar</button>
-        <button type="submit" class="btn pri" id="eSalva">Salvar</button>
-        <p class="erro" id="eErro" hidden></p>
-      </div>
+        <span class="erro" id="eErro"></span>
+        <button type="button" class="btn fantasma" id="eCancela">Cancelar</button>
+        <button type="submit" class="btn primario" id="eSalva">Salvar</button>
+      </footer>
     </form>
   </dialog>
 
-  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" role="status"></div>
 
-  <footer><b>Elettra</b> · Planeje. Dimensione. <em>Conecte.</em></footer>
-
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../config.js"></script>
   <script>
   (() => {
     "use strict";
@@ -388,12 +238,12 @@
     const num = (v, d = 1) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: d });
     const dataBR = (s) => (s ? s.split("-").reverse().join("/") : "");
     const hoje = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
-    const ROT = { fechada: "Fechada", orcamento: "Orçamento", cancelada: "Cancelada", pendente: "Instalação pendente", agendada: "Agendada", em_andamento: "Instalando", concluida: "Instalada" };
+    const ROT = { fechada: "Fechada", orcamento: "Orçamento", cancelada: "Cancelada", pendente: "A instalar", agendada: "Agendada", em_andamento: "Instalando", concluida: "Instalada" };
     const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
     let avisoT;
-    function aviso(t) { const a = $("aviso"); a.textContent = t; a.classList.add("on"); clearTimeout(avisoT); avisoT = setTimeout(() => a.classList.remove("on"), 3600); }
-    function mostraErro(id, t) { const e = $(id); e.textContent = t || ""; e.hidden = !t; }
+    function aviso(t) { const a = $("toast"); a.textContent = t; a.classList.add("on"); clearTimeout(avisoT); avisoT = setTimeout(() => a.classList.remove("on"), 3600); }
+    function mostraErro(id, t) { $(id).textContent = t || ""; }
 
     // ---------- dados (Supabase) ----------
     const CFG = window.HUD_CONFIG || {};
@@ -450,16 +300,16 @@
 
     // ---------- login ----------
     function mostraLogin(msg) {
-      $("painel").hidden = true; $("fConexao").hidden = false;
+      document.body.classList.add("tela-login"); $("painel").hidden = true; $("telaLogin").hidden = false;
       mostraErro("cErro", msg || "");
       if ($("dlg").open) $("dlg").close();
     }
     async function entrou(sessao, quieto) {
-      $("fConexao").hidden = true; $("painel").hidden = false;
-      $("servidor").textContent = sessao.user.email;
+      document.body.classList.remove("tela-login"); $("telaLogin").hidden = true; $("painel").hidden = false;
+      $("usuario").textContent = sessao.user.email;
       try { await carrega(); if (!quieto) aviso("Bem-vindo!"); } catch (e) { aviso(e.message); }
     }
-    $("fConexao").addEventListener("submit", async (e) => {
+    $("fLogin").addEventListener("submit", async (e) => {
       e.preventDefault();
       mostraErro("cErro", "");
       const b = $("cBtn"); b.disabled = true; b.textContent = "Entrando…";
@@ -477,35 +327,38 @@
     $("bAtualiza").addEventListener("click", () => atualiza("Dados atualizados."));
 
     // período
+    const marcaPeriodo = (p) => document.querySelectorAll("#periodos .chip").forEach((x) => x.classList.toggle("ativo", x.dataset.p === p));
     document.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => {
       const d = new Date(), y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0");
       const fimMes = new Date(y, d.getMonth() + 1, 0).getDate();
       if (b.dataset.p === "mes") { $("pIni").value = `${y}-${m}-01`; $("pFim").value = `${y}-${m}-${fimMes}`; }
       else if (b.dataset.p === "ano") { $("pIni").value = `${y}-01-01`; $("pFim").value = `${y}-12-31`; }
       else { $("pIni").value = ""; $("pFim").value = ""; }
-      atualiza();
+      marcaPeriodo(b.dataset.p); atualiza();
     }));
-    ["pIni", "pFim"].forEach((id) => $(id).addEventListener("change", () => atualiza()));
+    ["pIni", "pFim"].forEach((id) => $(id).addEventListener("change", () => { marcaPeriodo(""); atualiza(); }));
 
     // ---------- painel ----------
+    const kpi = (rot, val, det, cor) => `<div class="kpi" style="--cor:${cor}"><div class="rot">${rot}</div><div class="val">${val}</div><div class="det">${det}</div></div>`;
+    const status = (cls, txt) => `<span class="status s-${cls}">${esc(txt)}</span>`;
     function barras(itens, rotulo) {
-      if (!itens.length) return '<p class="nota">Sem vendas fechadas no período.</p>';
+      if (!itens.length) return '<div class="vazio">Sem vendas fechadas no período.</div>';
       const max = Math.max(...itens.map((i) => Number(i.faturamento)), 1);
-      return `<div class="barras">${itens.map((i) => `<div class="barra-l"><b>${esc(rotulo(i.chave))}</b><span>${i.quantidade} · ${brl(i.faturamento)}</span><i style="--p:${(Number(i.faturamento) / max) * 100}%"></i></div>`).join("")}</div>`;
+      return `<div class="metricas">${itens.map((i) => `<div class="metrica"><div class="linha-rot"><span>${esc(rotulo(i.chave))}</span><b>${i.quantidade} · ${brl(i.faturamento)}</b></div><div class="barra"><i style="width:${(Number(i.faturamento) / max) * 100}%"></i></div></div>`).join("")}</div>`;
     }
     function desenha() {
       const r = S.resumo, st = r.instalacoes_por_status || {};
       const aInstalar = (st.pendente || 0) + (st.agendada || 0) + (st.em_andamento || 0) + r.vendas_sem_instalacao;
-      $("kpis").innerHTML = `
-        <div class="kpi"><b>${r.estacoes_vendidas}</b><span>${r.estacoes_vendidas === 1 ? "estação vendida" : "estações vendidas"}</span></div>
-        <div class="kpi"><b>${brl(r.faturamento_total)}</b><span>faturamento</span><small>ticket médio ${brl(r.ticket_medio)}</small></div>
-        <div class="kpi"><b>${num(r.potencia_total_kw)} kW</b><span>potência vendida</span></div>
-        <div class="kpi ${aInstalar ? "alerta" : ""}"><b>${st.concluida || 0}</b><span>instaladas</span><small>${aInstalar} a instalar</small></div>`;
+      $("subtitulo").textContent = `${S.vendas.length} venda(s) no período · ${S.estoque.length} estação(ões) em estoque`;
+      $("kpis").innerHTML =
+        kpi("Estações vendidas", r.estacoes_vendidas, "vendas fechadas no período", "var(--acento)") +
+        kpi("Faturamento", brl(r.faturamento_total), `ticket médio ${brl(r.ticket_medio)}`, "var(--azul)") +
+        kpi("Potência vendida", `${num(r.potencia_total_kw)} kW`, "soma das estações vendidas", "var(--roxo)") +
+        kpi("Instalações", st.concluida || 0, aInstalar ? `${aInstalar} a instalar` : "nenhuma pendente", aInstalar ? "var(--amarelo)" : "var(--verde)");
       const mesRot = (k) => { const [y, m] = k.split("-"); return `${MES[+m - 1]}/${y}`; };
-      $("resumos").innerHTML = `
-        <div class="cartao bloco"><h3>Por mês</h3>${barras(r.por_mes, mesRot)}</div>
-        <div class="cartao bloco"><h3>Por modelo</h3>${barras(r.por_modelo, (k) => k)}</div>
-        <div class="cartao bloco"><h3>Por vendedor</h3>${barras(r.por_vendedor, (k) => k)}</div>`;
+      const bloco = (t, html) => `<section class="painel"><header><h2>${t}</h2></header>${html}</section>`;
+      $("resumos").innerHTML =
+        bloco("Por mês", barras(r.por_mes, mesRot)) + bloco("Por modelo", barras(r.por_modelo, (k) => k)) + bloco("Por vendedor", barras(r.por_vendedor, (k) => k));
       desenhaLista();
     }
     function passa(v) {
@@ -519,23 +372,33 @@
     }
     function desenhaLista() {
       const vis = S.vendas.filter(passa);
-      $("lista").innerHTML = vis.length ? vis.map((v) => {
-        const e = v.estacao, i = v.instalacao;
-        return `<button type="button" class="linha-venda" data-id="${v.id}" title="Abre a venda para editar">
-          <span class="quem cli"><b>${esc(v.cliente.nome)}</b><span>${dataBR(v.data_venda)}${v.vendedor ? " · " + esc(v.vendedor) : ""}</span></span>
-          <span class="quem est"><b>${esc(e.modelo)}</b><span>${num(e.potencia_kw)} kW · ${esc(e.tipo_corrente)} · ${esc(e.tipo_conector)}${e.numero_serie ? " · " + esc(e.numero_serie) : ""}</span></span>
-          <span class="col"><small>Instalação</small><span>${i ? esc(i.cidade || i.endereco) : "—"}</span></span>
-          <span class="valor">${brl(v.valor_total)}</span>
-          <span class="tags">${v.status !== "fechada" ? `<span class="tag ${v.status}">${ROT[v.status]}</span>` : ""}${i ? `<span class="tag ${i.status}">${ROT[i.status] || esc(i.status)}</span>` : v.status === "fechada" ? '<span class="tag pendente">Sem instalação</span>' : ""}</span>
-        </button>`;
-      }).join("") : `<div class="vazio">${S.vendas.length ? "Nenhuma venda com este filtro." : "Nenhuma venda no período. Use “+ Nova venda”."}</div>`;
+      if (!vis.length) {
+        $("lista").innerHTML = `<div class="vazio">${S.vendas.length ? "Nenhuma venda neste filtro." : "Nenhuma venda no período. Use “+ Nova venda”."}</div>`;
+        return;
+      }
+      $("lista").innerHTML = `<table><thead><tr>
+          <th class="col-data">Data</th><th>Cliente</th><th>Estação</th><th class="col-inst">Instalação</th><th>Status</th><th class="num">Valor</th>
+        </tr></thead><tbody>${vis.map((v) => {
+          const e = v.estacao, i = v.instalacao;
+          const inst = i ? status(i.status, ROT[i.status] || i.status) : v.status === "fechada" ? status("sem", "Sem instalação") : "";
+          return `<tr class="venda" data-id="${v.id}" tabindex="0" title="Abrir a venda para editar">
+            <td class="data col-data">${dataBR(v.data_venda)}</td>
+            <td><div class="reg-titulo">${esc(v.cliente.nome)}</div><div class="t-sub">${v.vendedor ? esc(v.vendedor) : "&nbsp;"}</div></td>
+            <td><div class="reg-titulo">${esc(e.modelo)}</div><div class="t-sub">${num(e.potencia_kw)} kW · ${esc(e.tipo_corrente)} · ${esc(e.tipo_conector)}${e.numero_serie ? " · " + esc(e.numero_serie) : ""}</div></td>
+            <td class="col-inst">${i ? `<div>${esc(i.cidade || i.endereco)}</div><div class="t-sub">${i.data_agendada ? "agendada " + dataBR(i.data_agendada) : esc(i.tecnico || "")}</div>` : '<span class="fraco">—</span>'}</td>
+            <td>${v.status !== "fechada" ? status(v.status, ROT[v.status]) : inst}</td>
+            <td class="num">${brl(v.valor_total)}</td>
+          </tr>`;
+        }).join("")}</tbody></table>`;
     }
     $("filtros").addEventListener("click", (e) => {
       const c = e.target.closest(".chip"); if (!c) return;
-      S.filtro = c.dataset.f; document.querySelectorAll("#filtros .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c))); desenhaLista();
+      S.filtro = c.dataset.f; document.querySelectorAll("#filtros .chip").forEach((x) => x.classList.toggle("ativo", x === c)); desenhaLista();
     });
     $("busca").addEventListener("input", (e) => { S.busca = e.target.value.trim().toLowerCase(); desenhaLista(); });
-    $("lista").addEventListener("click", (e) => { const b = e.target.closest(".linha-venda"); if (b) abreEditor(S.vendas.find((v) => v.id === +b.dataset.id)); });
+    const abreLinha = (e) => { const t = e.target.closest("tr.venda"); if (t) abreEditor(S.vendas.find((v) => v.id === +t.dataset.id)); };
+    $("lista").addEventListener("click", abreLinha);
+    $("lista").addEventListener("keydown", (e) => { if (e.key === "Enter") abreLinha(e); });
     $("bNovo").addEventListener("click", () => abreEditor(null));
 
     // ---------- editor ----------
@@ -602,10 +465,10 @@
     $("edFecha").addEventListener("click", fecha); $("eCancela").addEventListener("click", fecha);
 
     let armT;
-    function desarma() { const b = $("eExclui"); b.classList.remove("armado"); b.textContent = "Excluir venda"; clearTimeout(armT); }
+    function desarma() { const b = $("eExclui"); b.classList.remove("perigo-cheio"); b.textContent = "Excluir venda"; clearTimeout(armT); }
     $("eExclui").addEventListener("click", async () => {
       const b = $("eExclui");
-      if (!b.classList.contains("armado")) { b.classList.add("armado"); b.textContent = "Clique de novo para excluir"; armT = setTimeout(desarma, 4000); return; }
+      if (!b.classList.contains("perigo-cheio")) { b.classList.add("perigo-cheio"); b.textContent = "Clique de novo para excluir"; armT = setTimeout(desarma, 4000); return; }
       try { await q(sb.from("vendas").delete().eq("id", ED.v.id)); fecha(); await atualiza("Venda excluída. A estação voltou ao estoque."); }
       catch (e) { mostraErro("eErro", e.message); }
     });
@@ -660,6 +523,7 @@
       finally { b.disabled = false; }
     });
 
+    $("ano").textContent = new Date().getFullYear();
     // já logado (mesma sessão do Elettra Projetos neste navegador)?
     sb.auth.getSession().then(({ data }) => { if (data.session) entrou(data.session, true); });
     sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") mostraLogin(); });
