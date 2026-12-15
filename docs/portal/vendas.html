@@ -46,6 +46,18 @@
     .modal-rodape .erro { margin-right: auto; align-self: center; }
     .modal-rodape .esp { flex: 1; }
     dialog.largo { width: min(760px, calc(100vw - 24px)); }
+    .abas { margin: -6px 0 18px; }
+    .abas .chip { font: 700 13px var(--f-h); padding: 8px 16px; }
+    tr.proposta td { vertical-align: middle; }
+    td.acoes-prop { white-space: nowrap; text-align: right; }
+    td.acoes-prop .btn { padding: 5px 10px; font-size: 12px; }
+    .s-aberta { --c: var(--azul); }
+    .s-perdida { --c: var(--vermelho); }
+    .resumo-prop { grid-column: 1 / -1; display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--linha2); background: var(--bg2); font-size: 13px; }
+    .resumo-prop b { font-family: var(--f-h); }
+    .resumo-prop ul { margin: 2px 0 0; padding-left: 18px; color: var(--suave); }
+    .nota-modal.cheio { grid-column: 1 / -1; }
+    .t-prop { color: var(--acento); font: 600 11.5px var(--mono); }
     .topo .voltar-portal { color: var(--suave); font-size: 13px; }
     .topo .voltar-portal:hover { color: var(--acento); }
     @media (max-width: 760px) {
@@ -103,6 +115,11 @@
         </div>
       </div>
 
+      <div class="chips abas" id="abas" role="tablist">
+        <button class="chip ativo" data-aba="vendas" role="tab">Vendas</button>
+        <button class="chip" data-aba="propostas" role="tab">Propostas</button>
+      </div>
+
       <div class="filtros">
         <div class="periodo">
           <span class="rot">Período</span>
@@ -116,6 +133,30 @@
         </div>
       </div>
 
+      <div id="abaPropostas" hidden>
+        <section class="kpis" id="kpisProp"></section>
+        <section class="painel">
+          <header>
+            <h2>Propostas do gerador</h2>
+            <div class="dir">
+              <div class="filtros" style="margin:0">
+                <div class="busca"><input id="buscaProp" type="search" placeholder="Buscar nº, cliente ou representante…" /></div>
+                <div class="chips" id="filtrosProp">
+                  <button class="chip ativo" data-f="aberta">Abertas</button>
+                  <button class="chip" data-f="fechada">Fechadas</button>
+                  <button class="chip" data-f="perdida">Perdidas</button>
+                  <button class="chip" data-f="todas">Todas</button>
+                </div>
+              </div>
+              <a class="btn" href="https://viniciusmorsch-eng.github.io/gerador-propostas-solturi/" target="_blank" rel="noopener" title="Abre o Gerador de Propostas Solturi em outra guia">Gerador ↗</a>
+            </div>
+          </header>
+          <div class="tabela-wrap" id="listaProp"></div>
+        </section>
+        <p class="fraco" id="syncInfo" style="margin-top:10px;font-size:12px"></p>
+      </div>
+
+      <div id="abaVendas">
       <section class="kpis" id="kpis"></section>
       <section class="resumos" id="resumos"></section>
 
@@ -137,6 +178,7 @@
         </header>
         <div class="tabela-wrap" id="lista"></div>
       </section>
+      </div>
     </div>
   </main>
 
@@ -222,6 +264,31 @@
     </form>
   </dialog>
 
+  <dialog id="dlgProp" aria-labelledby="fpTit">
+    <form id="fProp" method="dialog" autocomplete="off">
+      <header class="modal-topo">
+        <h2 id="fpTit">Fechar proposta</h2>
+        <button type="button" class="btn icone" data-fecha-prop aria-label="Fechar" title="Fechar sem salvar (Esc)">✕</button>
+      </header>
+      <div class="modal-corpo">
+        <div class="resumo-prop" id="fpResumo"></div>
+        <label class="campo"><span>Data da venda</span><input id="fpData" type="date" required /></label>
+        <label class="campo"><span>Vendedor</span><input id="fpVend" maxlength="100" /></label>
+        <label class="campo cheio"><span>Cliente</span><select id="fpCliente"></select></label>
+        <label class="campo"><span>Forma de pagamento</span><input id="fpPag" maxlength="50" list="pagamentos" /></label>
+        <label class="campo"><span>Cidade / UF do cliente</span><input id="fpCid" maxlength="100" placeholder="ex.: Joinville/SC" /></label>
+        <label class="marca-check" id="fpInstL"><input type="checkbox" id="fpInst" checked /> Criar a instalação de cada estação como pendente</label>
+        <label class="campo cheio" id="fpEndL"><span>Endereço da instalação</span><input id="fpEnd" maxlength="300" /></label>
+        <p class="nota-modal cheio" id="fpNota"></p>
+      </div>
+      <footer class="modal-rodape">
+        <span class="erro" id="fpErro"></span>
+        <button type="button" class="btn fantasma" data-fecha-prop>Cancelar</button>
+        <button type="submit" class="btn primario" id="fpSalva">Fechar e gerar card</button>
+      </footer>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -231,13 +298,15 @@
     "use strict";
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    const S = { vendas: [], clientes: [], estoque: [], resumo: null, filtro: "todas", busca: "" };
+    const S = { vendas: [], clientes: [], estoque: [], resumo: null, filtro: "todas", busca: "", propostas: [], filtroProp: "aberta", buscaProp: "", aba: "vendas", sync: null };
     let ED = null; // { venda | null }
 
     const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     const num = (v, d = 1) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: d });
     const dataBR = (s) => (s ? s.split("-").reverse().join("/") : "");
     const hoje = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+    const ROT_PROP = { aberta: "Aberta", fechada: "Fechada", perdida: "Perdida" };
+    const TIPO_PROP = { recarga: "Recarga", instalacao: "Instalação", analisador: "Analisador" };
     const ROT = { fechada: "Fechada", orcamento: "Orçamento", cancelada: "Cancelada", pendente: "A instalar", agendada: "Agendada", em_andamento: "Instalando", concluida: "Instalada" };
     const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -288,11 +357,16 @@
       let qv = sb.from("vendas").select(SEL_VENDA).order("data_venda", { ascending: false }).order("id", { ascending: false });
       if ($("pIni").value) qv = qv.gte("data_venda", $("pIni").value);
       if ($("pFim").value) qv = qv.lte("data_venda", $("pFim").value);
-      const [vendas, clientes, estacoes] = await Promise.all([
+      let qp = sb.from("vendas_propostas").select("*, vendas(id)").order("numero", { ascending: false });
+      if ($("pIni").value) qp = qp.gte("emissao", $("pIni").value);
+      if ($("pFim").value) qp = qp.lte("emissao", $("pFim").value);
+      const [vendas, clientes, estacoes, propostas] = await Promise.all([
         q(qv),
         q(sb.from("vendas_clientes").select("*").order("nome")),
         q(sb.from("vendas_estacoes").select("*, vendas(id)").order("id")),
+        q(qp),
       ]);
+      S.propostas = propostas;
       vendas.forEach((v) => { v.instalacao = umOuNulo(v.instalacao); });
       Object.assign(S, { vendas, clientes, estoque: estacoes.filter((e) => !umOuNulo(e.vendas)), resumo: resumir(vendas) });
       desenha();
@@ -308,6 +382,7 @@
       document.body.classList.remove("tela-login"); $("telaLogin").hidden = true; $("painel").hidden = false;
       $("usuario").textContent = sessao.user.email;
       try { await carrega(); if (!quieto) aviso("Bem-vindo!"); } catch (e) { aviso(e.message); }
+      sincroniza();
     }
     $("fLogin").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -324,7 +399,7 @@
     });
     $("bSair").addEventListener("click", async () => { await sb.auth.signOut(); S.vendas = []; mostraLogin(); });
     const atualiza = async (msg) => { try { await carrega(); if (msg) aviso(msg); } catch (e) { aviso(e.message); } };
-    $("bAtualiza").addEventListener("click", () => atualiza("Dados atualizados."));
+    $("bAtualiza").addEventListener("click", () => { sincroniza(); atualiza("Dados atualizados."); });
 
     // período
     const marcaPeriodo = (p) => document.querySelectorAll("#periodos .chip").forEach((x) => x.classList.toggle("ativo", x.dataset.p === p));
@@ -360,11 +435,12 @@
       $("resumos").innerHTML =
         bloco("Por mês", barras(r.por_mes, mesRot)) + bloco("Por modelo", barras(r.por_modelo, (k) => k)) + bloco("Por vendedor", barras(r.por_vendedor, (k) => k));
       desenhaLista();
+      desenhaPropostas();
     }
     function passa(v) {
       const f = S.filtro, b = S.busca;
       if (b) {
-        const t = [v.cliente.nome, v.estacao.modelo, v.estacao.fabricante, v.estacao.numero_serie, v.vendedor].join(" ").toLowerCase();
+        const t = [v.cliente.nome, v.estacao.modelo, v.estacao.fabricante, v.estacao.numero_serie, v.vendedor, v.proposta_numero ? "proposta " + v.proposta_numero : ""].join(" ").toLowerCase();
         if (!t.includes(b)) return false;
       }
       if (f === "instalar") return v.status === "fechada" && (!v.instalacao || !["concluida", "cancelada"].includes(v.instalacao.status));
@@ -383,7 +459,7 @@
           const inst = i ? status(i.status, ROT[i.status] || i.status) : v.status === "fechada" ? status("sem", "Sem instalação") : "";
           return `<tr class="venda" data-id="${v.id}" tabindex="0" title="Abrir a venda para editar">
             <td class="data col-data">${dataBR(v.data_venda)}</td>
-            <td><div class="reg-titulo">${esc(v.cliente.nome)}</div><div class="t-sub">${v.vendedor ? esc(v.vendedor) : "&nbsp;"}</div></td>
+            <td><div class="reg-titulo">${esc(v.cliente.nome)}</div><div class="t-sub">${v.vendedor ? esc(v.vendedor) : ""}${v.proposta_numero ? `${v.vendedor ? " · " : ""}<span class="t-prop">Proposta Nº ${v.proposta_numero}</span>` : ""}${!v.vendedor && !v.proposta_numero ? "&nbsp;" : ""}</div></td>
             <td><div class="reg-titulo">${esc(e.modelo)}</div><div class="t-sub">${num(e.potencia_kw)} kW · ${esc(e.tipo_corrente)} · ${esc(e.tipo_conector)}${e.numero_serie ? " · " + esc(e.numero_serie) : ""}</div></td>
             <td class="col-inst">${i ? `<div>${esc(i.cidade || i.endereco)}</div><div class="t-sub">${i.data_agendada ? "agendada " + dataBR(i.data_agendada) : esc(i.tecnico || "")}</div>` : '<span class="fraco">—</span>'}</td>
             <td>${v.status !== "fechada" ? status(v.status, ROT[v.status]) : inst}</td>
@@ -400,6 +476,190 @@
     $("lista").addEventListener("click", abreLinha);
     $("lista").addEventListener("keydown", (e) => { if (e.key === "Enter") abreLinha(e); });
     $("bNovo").addEventListener("click", () => abreEditor(null));
+
+    // ---------- propostas (Gerador de Propostas Solturi) ----------
+    // O gerador salva numa planilha Google (Apps Script). Ao abrir esta página, as propostas são copiadas para a
+    // tabela vendas_propostas do Supabase; a situação (aberta, fechada, perdida) é controlada só aqui.
+    const GERADOR_API = "https://script.google.com/macros/s/AKfycbyWsOFU5GNC9TGOPUmU85EHKJSmKE3d57pu42wE06OesHrQOD1T5PEq9SPrZlWrv9Gi/exec";
+    const numBR = (v) => { const t = String(v ?? "").trim().replace(/\s|R\$/gi, ""); if (!t) return null; const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return Number.isFinite(n) ? n : null; };
+    const dataISO = (v) => { const m = String(v || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : (/^\d{4}-\d{2}-\d{2}/.test(String(v || "")) ? String(v).slice(0, 10) : null); };
+    const dataHora = (v) => { const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+    async function sincroniza() {
+      try {
+        const r = await fetch(GERADOR_API + "?action=list", { cache: "no-store" });
+        const j = await r.json();
+        if (!j || !j.ok) throw new Error("o gerador não respondeu");
+        const linhas = (j.propostas || []).filter((p) => p.tipo !== "precos" && Number(p.numero) > 1).map((p) => {
+          const st = p.state || {};
+          return {
+            numero: Number(p.numero), tipo: p.tipo || st.tipo || "recarga", cliente: String(p.cliente || st.cliente || "").trim() || null,
+            valor: numBR(p.valor ?? st.valor), emissao: dataISO(p.emissao || st.emissao), representante: (st.rep && String(st.rep.nome || "").trim()) || null,
+            atualizado_em: dataHora(p.atualizadoEm), dados: st,
+          };
+        });
+        for (let i = 0; i < linhas.length; i += 200) await q(sb.from("vendas_propostas").upsert(linhas.slice(i, i + 200), { onConflict: "numero" }));
+        S.sync = { quando: new Date(), n: linhas.length };
+        await carrega();
+      } catch (e) {
+        S.sync = { erro: e.message };
+        desenhaPropostas();
+      }
+    }
+
+    // estações da proposta: a primeira em state.estacao e as demais em state.estacoesExtra
+    function estacoesDe(p) {
+      const st = p.dados || {};
+      if (p.tipo === "analisador" || st.carregador === false) return [];
+      return [st.estacao].concat(st.estacoesExtra || []).filter((e) => e && String(e.potencia || "").trim()).map((e) => {
+        const conect = String(e.conectores || "");
+        const qtdCon = /\bdois\b|\b2\b/i.test(conect) ? 2 : /\btr[eê]s\b|\b3\b/i.test(conect) ? 3 : 1;
+        const linha = String(e.linha || "").trim();
+        return {
+          qtd: Math.max(1, parseInt(e.qtd, 10) || 1),
+          modelo: [linha || "Estação", String(e.potencia).trim()].join(" "),
+          fabricante: /weg/i.test(linha) ? "WEG" : null,
+          potencia_kw: numBR(String(e.potencia).replace(/kw/i, "")) || null,
+          tipo_corrente: e.corrente === "CC" ? "DC" : "AC",
+          tipo_conector: /ccs/i.test(conect) ? "CCS2" : /chademo/i.test(conect) ? "CHAdeMO" : /gb\/?t/i.test(conect) ? "GB/T" : /tipo\s*1/i.test(conect) ? "Tipo 1" : "Tipo 2",
+          quantidade_conectores: qtdCon,
+        };
+      });
+    }
+    const totalEst = (p) => estacoesDe(p).reduce((t, e) => t + e.qtd, 0);
+    const resumoEst = (p) => { const es = estacoesDe(p); return es.length ? es.map((e) => `${e.qtd}× ${e.modelo}`).join(" + ") : (p.tipo === "analisador" ? "Analisador de potência" : "Sem estação"); };
+
+    function desenhaPropostas() {
+      const ps = S.propostas, conta = (sit) => ps.filter((p) => p.situacao === sit);
+      const soma = (arr) => arr.reduce((t, p) => t + Number(p.valor || 0), 0);
+      const ab = conta("aberta"), fe = conta("fechada"), pe = conta("perdida");
+      const decididas = fe.length + pe.length;
+      $("kpisProp").innerHTML =
+        kpi("Propostas geradas", ps.length, `${brl(soma(ps))} propostos no período`, "var(--azul)") +
+        kpi("Em aberto", ab.length, brl(soma(ab)), "var(--amarelo)") +
+        kpi("Fechadas", fe.length, brl(soma(fe)), "var(--acento)") +
+        kpi("Conversão", decididas ? `${Math.round((fe.length / decididas) * 100)}%` : "—", `${pe.length} perdida(s)`, pe.length ? "var(--vermelho)" : "var(--verde)");
+      $("syncInfo").textContent = !S.sync ? "Buscando propostas no gerador…" : S.sync.erro
+        ? `Não foi possível buscar as propostas novas no gerador (${S.sync.erro}). Mostrando as já guardadas.`
+        : `Propostas copiadas do gerador às ${S.sync.quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} (${S.sync.n} no gerador).`;
+      const f = S.filtroProp, b = S.buscaProp;
+      const vis = ps.filter((p) => (f === "todas" || p.situacao === f) && (!b || `${p.numero} ${p.cliente || ""} ${p.representante || ""}`.toLowerCase().includes(b)));
+      if (!vis.length) { $("listaProp").innerHTML = `<div class="vazio">${ps.length ? "Nenhuma proposta neste filtro." : "Nenhuma proposta no período."}</div>`; return; }
+      $("listaProp").innerHTML = `<table><thead><tr>
+          <th>Nº</th><th class="col-data">Emissão</th><th>Cliente</th><th class="col-inst">Estações</th><th>Situação</th><th class="num">Valor</th><th></th>
+        </tr></thead><tbody>${vis.map((p) => {
+          const nv = (p.vendas || []).length;
+          const acoes = p.situacao === "aberta"
+            ? `<button type="button" class="btn primario" data-fechar="${p.numero}" title="Marca como fechada e gera o card da venda">Fechar</button> <button type="button" class="btn perigo" data-perder="${p.numero}" title="Marca a proposta como perdida">Perdida</button>`
+            : p.situacao === "fechada" ? (nv ? `<button type="button" class="btn" data-ver="${p.numero}" title="Mostra as vendas geradas por esta proposta">${nv} venda(s)</button>` : `<button type="button" class="btn fantasma" data-reabrir="${p.numero}">Reabrir</button>`)
+            : `<button type="button" class="btn fantasma" data-reabrir="${p.numero}" title="Volta a proposta para aberta">Reabrir</button>`;
+          return `<tr class="proposta">
+            <td class="mono">${p.numero}</td>
+            <td class="data col-data">${dataBR(p.emissao)}</td>
+            <td><div class="reg-titulo">${esc(p.cliente || "sem cliente")}</div><div class="t-sub">${esc(TIPO_PROP[p.tipo] || p.tipo || "")}${p.representante ? " · " + esc(p.representante) : ""}</div></td>
+            <td class="col-inst"><span class="t-sub">${esc(resumoEst(p))}</span></td>
+            <td>${status(p.situacao, ROT_PROP[p.situacao])}${p.situacao === "fechada" && p.fechada_em ? `<div class="t-sub">${dataBR(p.fechada_em)}</div>` : ""}</td>
+            <td class="num">${p.valor != null ? brl(p.valor) : '<span class="fraco">—</span>'}</td>
+            <td class="acoes-prop">${acoes}</td>
+          </tr>`;
+        }).join("")}</tbody></table>`;
+    }
+    $("abas").addEventListener("click", (e) => {
+      const c = e.target.closest("[data-aba]"); if (!c) return;
+      S.aba = c.dataset.aba;
+      document.querySelectorAll("#abas .chip").forEach((x) => x.classList.toggle("ativo", x === c));
+      $("abaVendas").hidden = S.aba !== "vendas"; $("abaPropostas").hidden = S.aba !== "propostas";
+    });
+    const vaiParaAba = (a) => document.querySelector(`#abas [data-aba="${a}"]`).click();
+    $("filtrosProp").addEventListener("click", (e) => {
+      const c = e.target.closest(".chip"); if (!c) return;
+      S.filtroProp = c.dataset.f; document.querySelectorAll("#filtrosProp .chip").forEach((x) => x.classList.toggle("ativo", x === c)); desenhaPropostas();
+    });
+    $("buscaProp").addEventListener("input", (e) => { S.buscaProp = e.target.value.trim().toLowerCase(); desenhaPropostas(); });
+    $("listaProp").addEventListener("click", async (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const p = S.propostas.find((x) => x.numero === +(b.dataset.fechar || b.dataset.perder || b.dataset.reabrir || b.dataset.ver));
+      if (!p) return;
+      try {
+        if (b.dataset.fechar) return abreFechar(p);
+        if (b.dataset.ver) { $("busca").value = S.busca = `proposta ${p.numero}`; vaiParaAba("vendas"); desenhaLista(); return; }
+        if (b.dataset.perder) {
+          if (!b.classList.contains("perigo-cheio")) { b.classList.add("perigo-cheio"); b.textContent = "Confirmar"; setTimeout(() => { b.classList.remove("perigo-cheio"); b.textContent = "Perdida"; }, 4000); return; }
+          await q(sb.from("vendas_propostas").update({ situacao: "perdida", fechada_em: null }).eq("numero", p.numero));
+          await atualiza(`Proposta Nº ${p.numero} marcada como perdida.`);
+        }
+        if (b.dataset.reabrir) { await q(sb.from("vendas_propostas").update({ situacao: "aberta", fechada_em: null }).eq("numero", p.numero)); await atualiza(`Proposta Nº ${p.numero} reaberta.`); }
+      } catch (err) { aviso(err.message); }
+    });
+
+    // fechar proposta: gera um card de venda por estação (o valor é dividido entre elas)
+    let FP = null;
+    const normaliza = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+    function abreFechar(p) {
+      const ests = estacoesDe(p), n = ests.reduce((t, e) => t + e.qtd, 0);
+      FP = { p, ests, n };
+      $("fpTit").textContent = `Fechar proposta Nº ${p.numero}`;
+      $("fpResumo").innerHTML = `<div><b>${esc(p.cliente || "sem cliente")}</b> · ${esc(TIPO_PROP[p.tipo] || p.tipo || "")} · ${p.valor != null ? brl(p.valor) : "sem valor"}</div>` +
+        (ests.length ? `<ul>${ests.map((e) => `<li>${e.qtd}× ${esc(e.modelo)} (${esc(e.tipo_corrente)} · ${esc(e.tipo_conector)})</li>`).join("")}</ul>` : `<div class="fraco">Proposta sem estação.</div>`);
+      const igual = S.clientes.find((c) => normaliza(c.nome) === normaliza(p.cliente));
+      $("fpCliente").innerHTML = (igual ? "" : `<option value="novo">+ Novo cliente: ${esc(p.cliente || "sem nome")}</option>`) +
+        S.clientes.map((c) => `<option value="${c.id}">${esc(c.nome)}${c.cidade ? " · " + esc(c.cidade) : ""}</option>`).join("");
+      $("fpCliente").value = igual ? String(igual.id) : "novo";
+      $("fpData").value = hoje(); $("fpVend").value = p.representante || ""; $("fpPag").value = ""; $("fpCid").value = ""; $("fpEnd").value = "";
+      $("fpInstL").hidden = $("fpEndL").hidden = !n; $("fpInst").checked = true;
+      $("fpNota").textContent = n
+        ? `Vai gerar ${n} card(s) de venda, um por estação${n > 1 && p.valor ? `, dividindo o valor (${brl(p.valor / n)} cada)` : ""}. Depois é só abrir cada card para completar nº de série, técnico e datas.`
+        : "Esta proposta não tem estação, então ela só será marcada como fechada, sem gerar card de venda.";
+      $("fpSalva").textContent = n ? "Fechar e gerar card" : "Marcar como fechada";
+      mostraErro("fpErro", "");
+      $("dlgProp").showModal();
+    }
+    document.querySelectorAll("[data-fecha-prop]").forEach((b) => b.addEventListener("click", () => $("dlgProp").close()));
+    $("fpInst").addEventListener("change", () => { $("fpEndL").hidden = !$("fpInst").checked; });
+    $("fProp").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const { p, ests, n } = FP, b = $("fpSalva");
+      mostraErro("fpErro", "");
+      const comInst = n && $("fpInst").checked, end = $("fpEnd").value.trim();
+      if (comInst && !end) return mostraErro("fpErro", "Informe o endereço da instalação (ou desmarque a instalação).");
+      const [cid, uf] = $("fpCid").value.split("/").map((x) => x.trim());
+      b.disabled = true;
+      let feitas = 0;
+      try {
+        if (n) {
+          let clienteId = $("fpCliente").value;
+          if (clienteId === "novo") {
+            clienteId = (await q(sb.from("vendas_clientes").insert({ nome: p.cliente || `Cliente da proposta ${p.numero}`, cidade: cid || null, uf: uf ? uf.toUpperCase().slice(0, 2) : null }).select("id").single())).id;
+          }
+          const total = Number(p.valor || 0), parte = Math.floor((total / n) * 100) / 100;
+          let i = 0;
+          for (const e of ests) {
+            const { qtd, ...est } = e;
+            for (let k = 0; k < qtd; k++) {
+              i++;
+              const valor = i === n ? +(total - parte * (n - 1)).toFixed(2) : parte;
+              const estId = (await q(sb.from("vendas_estacoes").insert(est).select("id").single())).id;
+              const venda = {
+                cliente_id: +clienteId, estacao_id: estId, data_venda: $("fpData").value, status: "fechada", proposta_numero: p.numero,
+                valor_equipamento: p.tipo === "instalacao" ? 0 : valor, valor_instalacao: p.tipo === "instalacao" ? valor : 0,
+                vendedor: $("fpVend").value.trim() || null, forma_pagamento: $("fpPag").value.trim() || null,
+                observacoes: `Gerada da proposta Nº ${p.numero}${n > 1 ? ` (estação ${i} de ${n})` : ""}`,
+              };
+              let nova;
+              try { nova = await q(sb.from("vendas").insert(venda).select("id").single()); }
+              catch (err) { await sb.from("vendas_estacoes").delete().eq("id", estId); throw err; }
+              if (comInst) await q(sb.from("vendas_instalacoes").insert({ venda_id: nova.id, endereco: end, cidade: cid || null, uf: uf ? uf.toUpperCase().slice(0, 2) : null, status: "pendente" }));
+              feitas++;
+            }
+          }
+        }
+        await q(sb.from("vendas_propostas").update({ situacao: "fechada", fechada_em: $("fpData").value }).eq("numero", p.numero));
+        $("dlgProp").close();
+        await atualiza(n ? `Proposta Nº ${p.numero} fechada: ${feitas} card(s) de venda criado(s).` : `Proposta Nº ${p.numero} marcada como fechada.`);
+      } catch (err) {
+        mostraErro("fpErro", feitas ? `${feitas} de ${n} card(s) foram criados antes do erro: ${err.message}` : err.message);
+        if (feitas) atualiza();
+      } finally { b.disabled = false; }
+    });
 
     // ---------- editor ----------
     const CAMPOS_EST = { sModelo: "modelo", sFab: "fabricante", sSerie: "numero_serie", sPot: "potencia_kw", sCorr: "tipo_corrente", sCon: "tipo_conector", sQtd: "quantidade_conectores" };
