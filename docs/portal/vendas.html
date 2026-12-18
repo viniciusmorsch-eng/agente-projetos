@@ -478,16 +478,28 @@
     $("bNovo").addEventListener("click", () => abreEditor(null));
 
     // ---------- propostas (Gerador de Propostas Solturi) ----------
-    // O gerador salva numa planilha Google (Apps Script). Ao abrir esta página, as propostas são copiadas para a
-    // tabela vendas_propostas do Supabase; a situação (aberta, fechada, perdida) é controlada só aqui.
+    // O gerador salva numa planilha Google (Apps Script). Ao abrir esta página (e a cada minuto, com ela aberta),
+    // as propostas são copiadas para a tabela vendas_propostas do Supabase; a situação (aberta, fechada, perdida)
+    // é controlada só aqui. O gerador exige login: esta página manda o login do portal (Supabase), que o Apps Script
+    // confere no próprio Supabase antes de entregar a lista (somente leitura).
     const GERADOR_API = "https://script.google.com/macros/s/AKfycbyWsOFU5GNC9TGOPUmU85EHKJSmKE3d57pu42wE06OesHrQOD1T5PEq9SPrZlWrv9Gi/exec";
     const numBR = (v) => { const t = String(v ?? "").trim().replace(/\s|R\$/gi, ""); if (!t) return null; const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return Number.isFinite(n) ? n : null; };
     const dataISO = (v) => { const m = String(v || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : (/^\d{4}-\d{2}-\d{2}/.test(String(v || "")) ? String(v).slice(0, 10) : null); };
     const dataHora = (v) => { const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+    let sincronizando = false;
     async function sincroniza() {
+      if (sincronizando) return;
+      sincronizando = true;
       try {
-        const r = await fetch(GERADOR_API + "?action=list", { cache: "no-store" });
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) throw new Error("entre no portal para buscar as propostas");
+        const r = await fetch(GERADOR_API, {
+          method: "POST", cache: "no-store",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "list_portal", supabaseToken: session.access_token }),
+        });
         const j = await r.json();
+        if (j && j.auth === false) throw new Error("o gerador não reconheceu o login do portal");
         if (!j || !j.ok) throw new Error("o gerador não respondeu");
         const linhas = (j.propostas || []).filter((p) => p.tipo !== "precos" && Number(p.numero) > 1).map((p) => {
           const st = p.state || {};
@@ -503,8 +515,11 @@
       } catch (e) {
         S.sync = { erro: e.message };
         desenhaPropostas();
-      }
+      } finally { sincronizando = false; }
     }
+    // com a página aberta e visível, busca propostas novas a cada minuto e ao voltar para a aba
+    setInterval(() => { if (!document.hidden && !$("painel").hidden) sincroniza(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("painel").hidden) sincroniza(); });
 
     // estações da proposta: a primeira em state.estacao e as demais em state.estacoesExtra
     function estacoesDe(p) {
