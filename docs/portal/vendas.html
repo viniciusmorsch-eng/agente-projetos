@@ -482,6 +482,7 @@
     // as propostas são copiadas para a tabela vendas_propostas do Supabase; a situação (aberta, fechada, perdida)
     // é controlada só aqui. O gerador exige login: esta página manda o login do portal (Supabase), que o Apps Script
     // confere no próprio Supabase antes de entregar a lista (somente leitura).
+    const GERADOR_SITE = "https://viniciusmorsch-eng.github.io/gerador-propostas-solturi/";
     const GERADOR_API = "https://script.google.com/macros/s/AKfycbyWsOFU5GNC9TGOPUmU85EHKJSmKE3d57pu42wE06OesHrQOD1T5PEq9SPrZlWrv9Gi/exec";
     const numBR = (v) => { const t = String(v ?? "").trim().replace(/\s|R\$/gi, ""); if (!t) return null; const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return Number.isFinite(n) ? n : null; };
     const dataISO = (v) => { const m = String(v || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : (/^\d{4}-\d{2}-\d{2}/.test(String(v || "")) ? String(v).slice(0, 10) : null); };
@@ -574,7 +575,7 @@
             <td class="col-inst"><span class="t-sub">${esc(resumoEst(p))}</span></td>
             <td>${status(p.situacao, ROT_PROP[p.situacao])}${p.situacao === "fechada" && p.fechada_em ? `<div class="t-sub">${dataBR(p.fechada_em)}</div>` : ""}</td>
             <td class="num">${p.valor != null ? brl(p.valor) : '<span class="fraco">—</span>'}</td>
-            <td class="acoes-prop">${acoes}</td>
+            <td class="acoes-prop"><a class="btn" href="${GERADOR_SITE}?ver=${encodeURIComponent(p.numero)}" target="_blank" rel="noopener" title="Abre a proposta pronta no gerador, para ver, imprimir ou salvar em PDF (pede o login do gerador)">Ver ↗</a> ${acoes}</td>
           </tr>`;
         }).join("")}</tbody></table>`;
     }
